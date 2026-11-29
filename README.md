@@ -13,7 +13,10 @@ argus-darkroom (`ARGUS_DARKROOM_PUPPET_URL`) takes a pose with a generation requ
 checks a photo like any input image and has puppet read its keypoints (`POST /pose`); either way puppet draws the
 skeleton (`POST /render`) that its pose ControlNet renders from.
 
-Part of the [Argus suite](https://github.com/smk762?tab=repositories&q=argus). Shared code (wire-schema versioning,
+[![dragonhound.dev](https://img.shields.io/badge/dragonhound.dev-argus--puppet-1d5f74)](https://dragonhound.dev/packages/puppet/)
+[![Docs](https://img.shields.io/badge/docs-docs.dragonhound.dev-2a4a7a)](https://docs.dragonhound.dev/packages/puppet/)
+
+Part of the [Argus suite](https://dragonhound.dev/#suite). Shared code (wire-schema versioning,
 write guards, GPU leases) comes from argus-cortex.
 
 ## What you can do with it
