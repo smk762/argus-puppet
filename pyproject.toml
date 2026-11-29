@@ -61,7 +61,10 @@ dev = [
 argus-puppet = "argus_puppet.cli:app"
 
 [project.urls]
+Homepage = "https://dragonhound.dev/packages/puppet/"
+Documentation = "https://docs.dragonhound.dev/packages/puppet/"
 Repository = "https://github.com/smk762/argus-puppet"
+Issues = "https://github.com/smk762/argus-puppet/issues"
 
 [tool.hatch.version]
 source = "vcs"
