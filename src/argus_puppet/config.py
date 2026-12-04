@@ -1,4 +1,8 @@
-"""Settings, read from ``ARGUS_PUPPET_*``."""
+"""Settings, read from ``ARGUS_PUPPET_*``.
+
+:data:`DEFAULT_PORT` is the only code constant for the port, and it may change. ``age_url`` is the one peer URL
+(argus-curator, through :func:`argus_cortex.peers.peer_url`): puppet's own variable wins, then the suite-wide one.
+"""
 
 from __future__ import annotations
 

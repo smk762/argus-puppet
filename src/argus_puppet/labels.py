@@ -16,6 +16,9 @@ What one 2D frame can decide is limited, and the rules say ``unknown`` rather th
   ankle, or with a short shin, could be kneeling upright, so it is unknown.
 
 The thresholds are named constants below, each with the reasoning behind it; ``docs/metrics.md`` tabulates them.
+
+This is the one source of labels: metrics, compare and library always recompute them from keypoints and never read a
+stored ``PersonPose.labels``.
 """
 
 from __future__ import annotations

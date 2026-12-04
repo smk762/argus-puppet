@@ -1,7 +1,7 @@
 """OpenPose-convention skeleton control images for pose ControlNets.
 
 SD/SDXL pose ControlNets were trained on skeletons drawn in one fixed colour convention (the one the OpenPose and
-DWPose annotators produce). This module draws that convention from scratch with numpy and Pillow, treating it as an
+DWPose annotators produce). This module draws that convention from scratch with numpy and Pillow (never import OpenCV), treating it as an
 interoperability spec:
 
 * a black RGB canvas;

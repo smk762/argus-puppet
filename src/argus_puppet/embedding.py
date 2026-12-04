@@ -8,6 +8,9 @@ which takes the smaller of the distances to the other pose and to its left/right
 See ``docs/pose-vector.md`` for the maths and the reasoning behind each choice.
 
 Everything here is pure numpy and deterministic.
+
+:func:`embed_or_reason` and :func:`torso_frame_or_reason` are the single source of :data:`UnusableReason` (the wire's
+``unusable_reason``); :func:`embed` and :func:`torso_frame` wrap them. Never re-derive a reason elsewhere.
 """
 
 from __future__ import annotations

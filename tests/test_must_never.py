@@ -1,4 +1,4 @@
-"""Checks for rows of CLAUDE.md's "Must never happen" table."""
+"""Checks for rows of INVARIANTS.md's table (what must never happen)."""
 
 from __future__ import annotations
 

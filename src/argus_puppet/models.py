@@ -13,6 +13,9 @@ Conventions everywhere:
 * **Images** are named by a path relative to the scanned root (with ``/`` separators), or by the name a caller
   supplied for an upload; never an absolute path.
 * Unknown fields are ignored on read, so a 1.x reader accepts a later 1.y payload.
+
+Once released, adding a field bumps the minor (note it in the version comment above ``PUPPET_VERSION``); renaming or
+removing one is a new major. Then ``make schema`` and commit ``schema/puppet-wire.schema.json``.
 """
 
 from __future__ import annotations

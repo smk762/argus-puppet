@@ -38,7 +38,10 @@ every unsafe method, then the origin guard (another site's page is refused). Inf
 event loop (``asyncio.to_thread``).
 
 Extending: add routes to the app :func:`create_app` returns, reaching the shared pieces through
-``app.state.puppet`` (:class:`AppState`: ``settings``, ``estimator()``, ``coordinator``, ``admit``).
+``app.state.puppet`` (:class:`AppState`: ``settings``, ``estimator()``, ``coordinator``, ``admit``). A new route
+reads its body through :func:`read_capped` (JSON through :func:`read_json`; a set body pre-counted by
+:func:`set_precheck`), never ``request.body()``/``.form()`` or a FastAPI body parameter. A new ``Health`` field must
+not reuse a ``ServiceHealth`` name with another meaning.
 """
 
 from __future__ import annotations
