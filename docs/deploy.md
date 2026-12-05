@@ -145,19 +145,21 @@ CLI (`python -m argus_cortex.settings --init` creates it with mode 600; `ARGUS_E
 disables it), `/etc/argus/suite.env` in a container. Anything set in the service's own environment wins, and a blank
 value counts as unset. Puppet's own `ARGUS_PUPPET_*` settings are read from the environment only.
 
-`compose.yaml` has the mount as a commented-out line, because compose cannot make a bind mount optional (with no file
-on the host, Docker creates a directory in its place):
+Both compose services mount the host's `/etc/argus` directory read-only and join group 8120:
 
 ```yaml
     volumes:
-      - ${ARGUS_SUITE_FILE:-/etc/argus/suite.env}:/etc/argus/suite.env:ro
+      - /etc/argus:/etc/argus:ro   # the directory, not the file
+    group_add:
+      - "8120"
 ```
 
-The file is read only when it belongs to the reading user or to root, nobody else can write it, and nobody else can
-read it unless root owns it. The container runs as uid 10001, so a file owned by your own user with mode 600 is not
-readable there: give the container a copy owned by root (mode 444, kept in a directory only root can enter) or owned
-by uid 10001 (mode 600). A file that is missing, unreadable or refused is a warning in the log and no settings, never
-a crash. Values are never logged.
+On the host, keep the file at `/etc/argus/suite.env`, owned by root, group `argus` (gid 8120), mode 640.
+`python -m argus_cortex.settings --container` prints the steps, and `--as 10001:8120` checks the file against the
+container's user (uid 10001). The directory is mounted rather than the file: a file bind-mount owned by your own user
+cannot be read by the container's non-root user, and with no file on the host Docker would create a directory in its
+place. A host without `/etc/argus` still starts. A file that is missing, unreadable or refused is a warning in the log
+and no settings, never a crash. Values are never logged.
 
 ### Discovery labels
 

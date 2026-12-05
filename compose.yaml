@@ -36,12 +36,14 @@ x-puppet: &puppet
     # The data root. Read-only, POST /pose/scan can read images but not write its <stem>.pose.json sidecars; drop
     # the :ro for scans that write. The container runs as uid 10001, which needs read (and for scans, write) access.
     # - ${PUPPET_DATA_DIR:-./data}:/data:ro
-    # The suite settings file (argus_cortex.settings): what every Argus service on the host shares, such as
-    # ARGUS_GPU_BROKER_URL, ARGUS_GPU_BROKER_TOKEN and ARGUS_CURATOR_URL. Commented out because compose cannot make a
-    # bind mount optional: with no file on the host, Docker would create a directory in its place. The container runs
-    # as uid 10001 and reads the file only when root owns it (mode 444 or stricter for others) or uid 10001 does
-    # (mode 600); docs/deploy.md.
-    # - ${ARGUS_SUITE_FILE:-/etc/argus/suite.env}:/etc/argus/suite.env:ro
+    # The suite settings file (argus_cortex.settings, ADR-0009): what every Argus service on the host shares, such as
+    # ARGUS_GPU_BROKER_URL, ARGUS_GPU_BROKER_TOKEN and ARGUS_CURATOR_URL. The directory, not the file: the host keeps
+    # /etc/argus/suite.env root-owned, group argus (gid 8120), mode 640, read here through group_add below. A host
+    # without the directory still starts, with no suite settings. `python -m argus_cortex.settings --container`
+    # prints the host steps; docs/deploy.md.
+    - /etc/argus:/etc/argus:ro
+  group_add:
+    - "8120"
 
 services:
   puppet:
@@ -81,6 +83,7 @@ services:
     # For ARGUS_GPU_COORDINATOR=lease, add the shared lock directory:
     # volumes:
     #   - puppet-models:/models
+    #   - /etc/argus:/etc/argus:ro
     #   - ${ARGUS_GPU_LOCK_DIR:-/tmp/argus-gpu}:/run/argus-gpu
     deploy:
       resources:

@@ -30,5 +30,6 @@ in CLAUDE.md's "Must never happen (gaps)" until one does.
 | A `GET /health` that drops a `Health` field, or stops validating as cortex's `ServiceHealth` | `tests/test_server.py::test_health_is_the_suite_contract_and_keeps_every_field_it_had` |
 | A malformed curator URL (`ARGUS_PUPPET_AGE_URL` or the suite's `ARGUS_CURATOR_URL`) read as "no URL", or echoed | `tests/test_config.py::test_a_bad_age_url_is_a_config_error_not_unset_and_is_never_echoed` |
 | A compose service without the discovery labels (`argus.peer: puppet`), or the GPU service renamed from `argus-puppet` | `tests/test_compose.py::test_both_services_carry_the_discovery_labels` |
+| A compose service without the suite directory mount (`/etc/argus:/etc/argus:ro`) and group 8120, or mounting the file itself | `tests/test_compose.py::test_both_services_mount_the_suite_directory_and_join_its_group` |
 | A test reading the developer's suite file or shell `ARGUS_*` settings | `tests/conftest.py::_clean_env` (autouse: `ARGUS_ENV_FILE=off`) |
 | A wire schema that drifts from `models.py` | CI `post-test`: `argus-puppet schema --check`; `tests/test_cli.py` |
