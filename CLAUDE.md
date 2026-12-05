@@ -38,6 +38,9 @@ first cell unchanged.
   (CI/release/tooling) changes from [`argus-pkg-template`](https://github.com/smk762/argus-pkg-template).
 - Published docs (`README.md`, `docs/**/*.md`) use placeholders like `<GPU_HOST>`, never private IPs, home/server
   paths or personal emails (argus-ci's `docs-check`).
+- `docs/adr/` holds this repo's architecture decision records: read them before reversing a design choice. A PR
+  that makes a decision adds one from `0000-template.md` and a row in its index (`README.md`). Suite-wide decisions
+  live in argus-cortex's `docs/adr/`.
 
 ## Commands
 
