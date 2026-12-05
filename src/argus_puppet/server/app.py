@@ -213,7 +213,8 @@ def control_options(
         return RenderOptions(**given)
     except ValidationError as exc:
         first = exc.errors(include_url=False, include_input=False, include_context=False)[0]
-        raise HTTPException(400, f"{first['loc'][0]}: {first['msg']}") from None
+        field = first["loc"][0] if first["loc"] else "options"  # a model-level check has no field
+        raise HTTPException(400, f"{field}: {first['msg']}") from None
 
 
 def people_of(settings: Settings, pose: PoseResult | BarePose, label: str) -> None:

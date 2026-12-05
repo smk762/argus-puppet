@@ -100,13 +100,27 @@ class FakeEstimator:
 
 
 @dataclass
+class _CountingLease(GpuLease):
+    """A lease that asks for the GPU back once it has been checked ``yield_after`` times (never when ``None``)."""
+
+    yield_after: int | None = None
+    checks: int = 0
+
+    def should_yield(self) -> bool:
+        self.checks += 1
+        if self.yield_after is not None and self.checks >= self.yield_after:
+            self._yield.set()
+        return super().should_yield()
+
+
+@dataclass
 class RecordingCoordinator:
     """A GPU coordinator recording every lease it grants (and every release); can ask for the GPU back."""
 
     name: str = "recording"
     leases: list[dict[str, Any]] = field(default_factory=list)
     released: int = 0
-    yield_after: int | None = None  # ask the first lease to yield once this many images were checked
+    yield_after: int | None = None  # the first lease asks to yield at its yield_after-th should_yield() check
     error: Exception | None = None
     handles: list[GpuLease] = field(default_factory=list)
 
@@ -115,9 +129,7 @@ class RecordingCoordinator:
         if self.error is not None:
             raise self.error
         self.leases.append(kwargs)
-        handle = GpuLease()
-        if self.yield_after is not None and len(self.leases) == 1:
-            handle._yield.set()
+        handle = _CountingLease(yield_after=self.yield_after) if len(self.leases) == 1 else GpuLease()
         self.handles.append(handle)
         try:
             yield handle

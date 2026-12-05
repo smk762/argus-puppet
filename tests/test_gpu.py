@@ -81,6 +81,15 @@ def test_a_folder_lease_gives_the_gpu_back_when_asked(cuda) -> None:
     assert {lease["priority"] for lease in rec.leases} == {"batch"}
 
 
+def test_a_folder_lease_yields_only_once_it_has_been_checked_yield_after_times(cuda) -> None:
+    rec = RecordingCoordinator(yield_after=2)
+    with gpu.folder_lease("cuda", coordinator=rec) as held:
+        held.checkpoint()  # the first check: not yet
+        assert rec.released == 0 and len(rec.leases) == 1
+        held.checkpoint()  # the second: released and retaken
+        assert rec.released == 1 and len(rec.leases) == 2
+
+
 def test_no_lease_for_work_that_runs_on_the_cpu_of_a_cuda_build(monkeypatch) -> None:
     """A CUDA build with no usable GPU (ORT has the provider compiled in; the driver sees nothing): its work runs on
     the CPU, so neither auto nor cuda leases the broker for it."""
