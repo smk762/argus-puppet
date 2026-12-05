@@ -5,7 +5,7 @@ unless `--host` says otherwise; the container image binds `0.0.0.0` inside the c
 publishes it on the host's loopback (see [deploy.md](deploy.md)). The app is `argus_puppet.server.app:app`, and
 `create_app(settings)` builds one from explicit settings. FastAPI's own `/docs` and `/openapi.json` are served too.
 
-Every request and response body is a type from `src/argus_puppet/models.py`, the wire contract. Its field
+Every request and response body is a type from `argus_cortex.pose_wire`, the wire contract (re-exported by `src/argus_puppet/models.py`). Its field
 descriptions are authoritative and are rendered to `schema/puppet-wire.schema.json`. Top-level documents carry
 `puppet_version` (currently `"1.4"`); a 1.x reader ignores fields it does not know, and every 1.x reader accepts a
 1.0 document. 1.1 added `PersonPose.labels` (see [`POST /pose`](#post-pose)). 1.2 added why a pose is unusable:
@@ -117,7 +117,7 @@ curl -s -X POST -H 'X-Argus-Priority: background' -H 'content-type: image/jpeg' 
 ```
 
 The answer is a `PoseResult`: the same document as a sidecar. The README's [sidecar section](https://github.com/smk762/argus-puppet#the-sidecar)
-shows one; every field is described in `models.py`. At most `ARGUS_PUPPET_MAX_PEOPLE` people (default 20) are kept
+shows one; every field is described in `argus_cortex.pose_wire`. At most `ARGUS_PUPPET_MAX_PEOPLE` people (default 20) are kept
 per image, those with the highest detector scores; the rest are dropped, not refused.
 
 Every person carries `labels`, the coarse `stance`, `arms` and `facing` of their keypoints
