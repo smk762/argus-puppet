@@ -324,6 +324,19 @@ def test_render_a_sidecar_a_folder_and_an_image(monkeypatch, tmp_path) -> None:
     assert runner.invoke(app, ["render", str(photo), "--out", str(tmp_path), "--stroke-scale", "big"]).exit_code == 1
 
 
+def test_render_never_draws_over_the_photo_or_sidecar_it_renders(monkeypatch, tmp_path) -> None:
+    folder = _sidecar_folder(tmp_path / "set", SET[:1])
+    sidecar = folder / "00_standing.pose.json"
+    photo = folder / "00_standing.png"
+    photo.write_bytes(draw_image(80, 60))
+    _fake_estimator(monkeypatch)
+    before = photo.read_bytes(), sidecar.read_bytes()
+    for source, out in ((photo, photo), (sidecar, photo)):
+        result = runner.invoke(app, ["render", str(source), "--out", str(out)])
+        assert result.exit_code == 1 and "is the source being rendered" in result.output, (source, out)
+    assert (photo.read_bytes(), sidecar.read_bytes()) == before
+
+
 def test_render_a_write_that_fails_is_that_items_failure_and_the_rest_still_render(tmp_path) -> None:
     folder = _sidecar_folder(tmp_path / "set", SET[:3])
     out = tmp_path / "controls"

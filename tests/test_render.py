@@ -163,6 +163,13 @@ def test_the_limb_polygon_is_opencvs() -> None:
     assert int(canvas.any(axis=-1).sum()) == 597
 
 
+def test_an_empty_polygon_draws_nothing() -> None:
+    """``cv2.fillConvexPoly`` with no points draws nothing and does not raise; neither does its reproduction."""
+    canvas = np.zeros((16, 16, 3), dtype=np.uint8)
+    _fill_convex_polygon(canvas, np.zeros((0, 2), dtype=np.int64), (255, 255, 255))
+    assert not canvas.any()
+
+
 def test_a_scaled_limb_is_the_grown_ellipse_on_the_annotators_grid() -> None:
     # At stroke scale 2 the annotator would draw on a grid half the size: the 80 px limb there is 9 rows thick, so
     # 18 rows here, centred on the grid pixel's centre (2 * 128 + 0.5).

@@ -264,6 +264,14 @@ def test_js_divergence_bounds() -> None:
         js_divergence([1, 2], [1])
 
 
+def test_js_divergence_refuses_a_mapping_against_a_sequence() -> None:
+    """A sequence beside a mapping has no keys to align on: refused, never read as an empty histogram (which gave 1,
+    "disjoint", for the same distribution)."""
+    for p, q in (({"a": 1, "b": 1}, [1, 1]), ([1, 1], {"a": 1, "b": 1})):
+        with pytest.raises(TypeError):
+            js_divergence(p, q)
+
+
 def test_coverage_divergence_is_the_mean_over_the_three_kinds() -> None:
     a = coverage([PoseLabels(stance="standing", arms="up", facing="front")] * 4)
     b = coverage([PoseLabels(stance="lying", arms="up", facing="front")] * 4)
