@@ -120,7 +120,8 @@ def test_a_file_changed_within_one_clock_tick_is_not_memoised(pinned, monkeypatc
     s, name = pinned
     path = s.model_path(name)
     size = path.stat().st_size
-    monkeypatch.setattr(runtime, "_stat_key", lambda p: ("same", 0, 0, size, time.time_ns(), time.time_ns()))
+    now = time.time_ns()
+    monkeypatch.setattr(runtime, "_stat_key", lambda p: ("same", 0, 0, size, now, now))
     runtime.file_sha256(path)
     path.write_bytes(b"Z" * size)
     assert runtime.file_sha256(path) == hashlib.sha256(b"Z" * size).hexdigest()
