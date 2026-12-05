@@ -30,3 +30,13 @@ def test_both_services_carry_the_discovery_labels() -> None:
         assert re.fullmatch(PEER_NAME_PATTERN, labels[PEER_LABEL])
         assert service["environment"][PEER_ENV] == labels[PEER_LABEL], name
         assert any(str(p).endswith(f":{labels[PORT_LABEL]}") for p in service["ports"]), name
+
+
+def test_both_services_mount_the_suite_directory_and_join_its_group() -> None:
+    # The directory, not the file (cortex ADR-0009): a file bind-mount owned by the host user is unreadable by uid
+    # 10001, and the file is root:argus 640, read through the argus group (gid 8120).
+    services = yaml.safe_load(COMPOSE.read_text())["services"]
+    for name, service in services.items():
+        assert "/etc/argus:/etc/argus:ro" in service["volumes"], name
+        assert not any(str(v).endswith("suite.env:ro") for v in service["volumes"]), name
+        assert "8120" in [str(g) for g in service["group_add"]], name
