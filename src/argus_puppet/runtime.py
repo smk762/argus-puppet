@@ -10,6 +10,9 @@ pose model is then held twice for a moment, as Python bytes and as ORT parses th
 session is built.) ``GET /health`` and ``models verify`` only ask whether a file verifies: their hashes are memoised
 by path, device, inode, size, mtime and ctime, so a file is hashed once per process and again after any change. A file
 changed in the last 100 ms is not memoised: its time stamps can't yet tell it from a rewrite in the same clock tick.
+
+CUDA is used only while :func:`cuda_problem` is ``None``; the first reason it cannot be is kept and logged once.
+``auto`` then runs on the CPU with no GPU lease, and an explicit ``cuda`` is refused (:class:`CudaUnavailable`).
 """
 
 from __future__ import annotations

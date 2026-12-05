@@ -1,7 +1,9 @@
 """The ``argus-puppet`` command (the ``[cli]`` extra).
 
 One Typer app; each feature adds its own ``@app.command()`` (or a sub-app with ``app.add_typer``). Keep heavy
-imports (onnxruntime, numpy work) inside the command functions so ``--help`` stays fast.
+imports (onnxruntime, numpy work) inside the command functions so ``--help`` stays fast. Logs go to stderr so
+``--json`` stdout stays parseable. ``docs/cli.md`` is generated from this app: run ``make docs`` after changing a
+command.
 """
 
 from __future__ import annotations

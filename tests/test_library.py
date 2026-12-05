@@ -422,7 +422,7 @@ def test_the_age_check_keeps_out_minors_and_fails_closed() -> None:
 
 
 def test_no_library_entry_comes_from_a_frame_that_failed_the_age_check() -> None:
-    """CLAUDE.md "Must never happen": with the check on, a frame that read under 18 or could not be checked never
+    """INVARIANTS.md: with the check on, a frame that read under 18 or could not be checked never
     becomes an entry, whatever the later steps (dedupe, clustering, the cap) do."""
     rng = np.random.default_rng(5)
     results, store, answers = [], {}, {}

@@ -12,6 +12,8 @@
   is not posed at all), is reported, never fatal; a model that cannot run or a GPU lease that is not granted stops
   the run (raised).
 * :func:`scan` runs :func:`pose_folder` to the end and returns a :class:`~argus_puppet.models.ScanSummary`.
+* :func:`control_image` is :func:`pose_image` then :func:`argus_puppet.render.render_png` (the PNG and the
+  ``PoseResult``; :class:`NobodyFound` when there is nobody to draw).
 
 Images are decoded through :func:`argus_cortex.limits.open_image` (the pixel and byte caps from settings), with
 EXIF orientation applied: keypoints are in the oriented image's pixels.
