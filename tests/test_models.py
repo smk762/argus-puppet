@@ -164,7 +164,7 @@ def test_set_stats() -> None:
         items=[
             PoseSetItem(image="a.jpg", usable=True, cluster=0, xy=(0.1, 0.2)),
             PoseSetItem(image="b.jpg", usable=True, cluster=0, xy=(0.3, 0.2)),
-            PoseSetItem(image="c.jpg", usable=False),
+            PoseSetItem(image="c.jpg", usable=False, unusable_reason="too_few_joints"),
         ],
         params=params(),
     )

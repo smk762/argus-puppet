@@ -180,12 +180,12 @@ A failed image never stops the run. A missing model or a refused GPU lease does 
 | Status | When |
 |---|---|
 | 200 | The run finished, including runs where some images failed (some `unwritable` among written ones too) or none were found |
-| 400 | `path` falls outside the data root |
+| 400 | `path` is relative but still falls outside the data root (a symlink out of it) |
 | 404 | `path` does not exist under the data root |
 | 409 | No data root is configured: the route is off (answered before the body is read). Or no sidecar at all could be written (every attempt failed `unwritable`, typically a read-only data root): `detail` is then `{"message", "summary"}`, the `ScanSummary` of the run. Retrying will not help until the folder is writable |
 | 413 | The body is larger than 16 KiB: a `ScanRequest` is a path and two flags |
 | 415 | `Content-Type` is present and is not `application/json` |
-| 422 | The body is not a valid `ScanRequest` |
+| 422 | The body is not a valid `ScanRequest`. A path with a leading `/`, a `..` segment or a drive letter is one of these |
 | 503 | Another scan is running (one at a time), or a model or GPU lease problem as for `/pose` |
 
 The scan runs to the end inside the request, so a large folder is a long request. On CUDA it holds one GPU lease
@@ -202,8 +202,9 @@ for the whole folder at `batch` priority, handing it back between images when ar
 | `recursive` | With `path`: include subfolders. Default `true` |
 
 A `path` is fenced as `/pose/scan` fences its path: 409 without a data root, 400 outside it or not a folder, 404
-missing. A sidecar that resolves outside the data root is skipped; one that is not a valid `PoseResult` makes the
-request 422, naming the file relative to the data root. Giving both `results` and `path`, or neither, is 422.
+missing. A path the wire refuses (a leading `/`, a `..` segment or a drive letter) is 422 before that fence. A
+sidecar that resolves outside the data root is skipped; one that is not a valid `PoseResult` makes the request
+422, naming the file relative to the data root. Giving both `results` and `path`, or neither, is 422.
 
 A set may hold at most `ARGUS_PUPPET_MAX_SET_RESULTS` poses (default 5000; 413 past it), because the distance
 matrix grows with the square of the set (5000 poses is a 100 MB matrix). An inline set is counted on the raw body
