@@ -87,8 +87,17 @@ def test_stats_from_a_sidecar_folder_under_the_data_root(settings, root) -> None
 def test_stats_path_refusals(settings, root) -> None:
     (root / "escape").symlink_to(root.parent / "outside")
     c = client(settings, root)
-    for path in ("../outside", "/etc", "set/../../outside", "escape", "a\\b", ""):
-        assert c.post("/stats", json={"path": path}).status_code == 400, path
+    # The wire refuses a leading slash or a '..' segment (422). The fence still answers 400 for a name it accepts.
+    refused = {
+        "../outside": 422,
+        "/etc": 422,
+        "set/../../outside": 422,
+        "escape": 400,
+        "a\\b": 400,
+        "": 400,
+    }
+    for path, status in refused.items():
+        assert c.post("/stats", json={"path": path}).status_code == status, path
     assert c.post("/stats", json={"path": "nope"}).status_code == 404
     assert c.post("/stats", json={"path": "set/0.pose.json"}).status_code == 400  # not a folder
     reply = client(settings, None).post("/stats", json={"path": "set"})
@@ -186,8 +195,12 @@ def test_compare_inline_and_by_path(settings, root) -> None:
 
 
 def test_compare_fences_both_paths(settings, root) -> None:
+    (root / "escape").symlink_to(root.parent / "outside")
     c = client(settings, root)
-    reply = c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "../outside"}})
+    refused = c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "../outside"}})
+    assert refused.status_code == 422
+    assert any(tuple(err["loc"][-2:]) == ("reference", "path") for err in refused.json()["detail"])
+    reply = c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "escape"}})
     assert reply.status_code == 400 and "reference.path" in reply.json()["detail"]
     assert c.post("/compare", json={"outputs": {"path": "set"}}).status_code == 422
     assert (

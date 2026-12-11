@@ -16,9 +16,17 @@ Everything here is pure numpy and deterministic.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, get_args
 
 import numpy as np
+from argus_cortex.pose_wire import (
+    DEFAULT_MIN_JOINT_SCORE,
+    DEFAULT_MIN_SHARED_JOINTS,
+    DEFAULT_MIN_SHARED_LIMB_JOINTS,
+    DEFAULT_MIN_USABLE_JOINTS,
+    NUM_CORE_JOINTS,
+    UnusableReason,
+)
+from argus_cortex.pose_wire import UNUSABLE_REASONS as UNUSABLE_REASONS  # re-exported: metrics, compare, tests
 
 from argus_puppet.skeleton import (
     BODY,
@@ -40,16 +48,11 @@ from argus_puppet.skeleton import (
 
 # ── defaults ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# A joint counts as confident at or above this score (DWPose/RTMPose scores; 0.3 is mmpose's usual visibility cut).
-DEFAULT_MIN_JOINT_SCORE = 0.3
-# Confident body joints (of 17) a person needs to be embedded at all. 8 admits an upper-body shot with the hips in
-# frame (head 5 + shoulders 2 + hips 2 = 9 before any limb) and refuses a head-and-shoulders portrait.
-DEFAULT_MIN_USABLE_JOINTS = 8
-# Joints that must be confident in both poses for a distance to be defined, and how many of them must be limb joints
-# (elbows, wrists, knees, ankles). Without the limb rule, two poses sharing only head and torso would look alike
-# whatever their arms and legs were doing.
-DEFAULT_MIN_SHARED_JOINTS = 6
-DEFAULT_MIN_SHARED_LIMB_JOINTS = 2
+# DEFAULT_MIN_JOINT_SCORE (0.3: a joint counts as confident at or above it, mmpose's usual visibility cut),
+# DEFAULT_MIN_USABLE_JOINTS (8 of 17: admits an upper-body shot with the hips in frame, head 5 + shoulders 2 + hips 2 =
+# 9 before any limb, and refuses a head-and-shoulders portrait), and DEFAULT_MIN_SHARED_JOINTS / _LIMB_JOINTS (6 shared,
+# 2 of them limbs: without the limb rule, two poses sharing only head and torso would look alike whatever their arms
+# and legs were doing) are the wire's MetricParams defaults, imported from argus_cortex.pose_wire above.
 
 # ── the vector's joints and weights ──────────────────────────────────────────────────────────────────────────────
 
@@ -69,7 +72,7 @@ _IS_LIMB[list(LIMB_JOINTS)] = True
 # The 12 non-head body joints: shoulders, elbows, wrists, hips, knees, ankles (the whole limb skeleton). A pose
 # comparison that shares all of them covers the whole body; one that does not is a partial comparison.
 CORE_JOINTS: tuple[int, ...] = tuple(range(L_SHOULDER, NUM_JOINTS))
-NUM_CORE_JOINTS = len(CORE_JOINTS)  # 12
+# NUM_CORE_JOINTS (12) is the wire's; tests/test_models.py checks it is len(CORE_JOINTS).
 _IS_CORE = np.zeros(NUM_JOINTS, dtype=bool)
 _IS_CORE[list(CORE_JOINTS)] = True
 
@@ -115,15 +118,7 @@ MAX_COORD = 1e6
 #   no_confident_shoulder  a confident hip but no confident shoulder, e.g. a legs crop (_anchor_points)
 #   scale_too_small        the robust torso scale is under MIN_SCALE_PX (torso_frame)
 #   too_few_joints         fewer than min_usable_joints confident body joints (embed)
-UnusableReason = Literal[
-    "no_person",
-    "no_confident_torso",
-    "no_confident_hip",
-    "no_confident_shoulder",
-    "scale_too_small",
-    "too_few_joints",
-]
-UNUSABLE_REASONS: tuple[UnusableReason, ...] = get_args(UnusableReason)
+# (UnusableReason and UNUSABLE_REASONS, in that order, are argus_cortex.pose_wire's.)
 NO_PERSON: UnusableReason = "no_person"
 
 

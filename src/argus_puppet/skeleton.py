@@ -17,9 +17,7 @@ from __future__ import annotations
 from enum import IntEnum
 
 import numpy as np
-
-LAYOUT = "coco_wholebody_133"
-NUM_KEYPOINTS = 133
+from argus_cortex.pose_wire import NUM_KEYPOINTS
 
 # ── names ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -75,7 +73,7 @@ RIGHT_HAND = slice(112, 133)
 HAND_SIZE = 21
 FACE_SIZE = 68
 
-# The part names are the keys of models.PersonPose's per-part scores.
+# The part names are the keys of models.PersonPose's per-part scores (the wire's POSE_PARTS; tests/test_models.py).
 PARTS: dict[str, slice] = {
     "body": BODY,
     "feet": FEET,

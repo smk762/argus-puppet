@@ -156,16 +156,24 @@ def test_a_scan_path_escaping_the_data_root_is_refused(tmp_path) -> None:
     outside.mkdir()
     (outside / "b.png").write_bytes(draw_image())
     (root / "escape").symlink_to(outside)
+    # The wire refuses a leading slash or a '..' segment (422). A name it accepts is still fenced (400),
+    # including a symlink that leaves the data root.
+    refused = {
+        "../outside": 422,
+        str(outside): 422,
+        "set/../../outside": 422,
+        "escape": 400,
+    }
     with TestClient(app) as client:
-        for path in ("../outside", str(outside), "set/../../outside", "escape"):
+        for path, status in refused.items():
             reply = client.post("/pose/scan", json={"path": path})
-            assert reply.status_code == 400, f"{path!r} answered {reply.status_code}"
+            assert reply.status_code == status, f"{path!r} answered {reply.status_code}"
     assert not (outside / "b.pose.json").exists()
     with TestClient(app) as client:  # the set routes read sidecars under the same fence
-        for path in ("../outside", str(outside), "set/../../outside", "escape"):
-            assert client.post("/stats", json={"path": path}).status_code == 400, path
+        for path, status in refused.items():
+            assert client.post("/stats", json={"path": path}).status_code == status, path
             reply = client.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": path}})
-            assert reply.status_code == 400, path
+            assert reply.status_code == status, path
     unrooted = create_app(dataclasses.replace(app.state.puppet.settings, data_root=None), estimator=FakeEstimator())
     with TestClient(unrooted) as client:
         assert client.post("/pose/scan", json={"path": "set"}).status_code == 409

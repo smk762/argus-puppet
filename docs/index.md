@@ -41,7 +41,7 @@ images ──▶ extract ──▶ PoseResult (<stem>.pose.json)
 | [deploy.md](deploy.md) | Container images, environment variables, the data root, GPU sharing through argus-iris |
 
 To install it and try every stage on a folder of photos, follow the
-[README's quickstart](https://github.com/smk762/argus-puppet#quickstart). The wire types themselves are in `src/argus_puppet/models.py` and `schema/puppet-wire.schema.json`; the field
+[README's quickstart](https://github.com/smk762/argus-puppet#quickstart). The wire types themselves are in argus-cortex's `argus_cortex.pose_wire` (re-exported by `src/argus_puppet/models.py`) and `schema/puppet-wire.schema.json`; the field
 descriptions there are authoritative.
 
 ## Which page do I need
