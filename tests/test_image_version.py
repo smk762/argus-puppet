@@ -8,6 +8,7 @@ built image reports it before pushing, and the build context leaves out nothing 
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
 import shutil
 import subprocess
@@ -87,7 +88,27 @@ def test_only_a_final_release_moves_latest() -> None:
     """The trigger is ``v*``: an unguarded ``type=raw,value=latest`` moves ``latest`` onto a ``v0.2.0-rc1``."""
     meta = next(s for s in _image_steps() if s.get("id") == "meta")
     latest = [line.strip() for line in meta["with"]["tags"].splitlines() if "value=latest" in line]
-    assert latest == ["type=raw,value=latest,enable=${{ !contains(needs.release-tag.outputs.tag, '-') }}"], latest
+    assert latest == ["type=raw,value=latest,enable=${{ needs.release-tag.outputs.final == 'true' }}"], latest
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize(
+    ("tag", "final"),
+    [("v0.2.0", True), ("v1.2.0", True), ("v0.2.0-rc1", False), ("v0.2.0rc1", False), ("v1.2.0.dev1", False)],
+)
+def test_the_release_tag_job_calls_only_vx_y_z_final(tag: str, final: bool) -> None:
+    """A PEP 440 pre-release (``v0.2.0rc1``) has no dash, so a check for one let it move ``latest``."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text())
+    [script] = [s["run"] for s in workflow["jobs"]["release-tag"]["steps"] if s.get("id") == "tag"]
+    [check] = [line.strip() for line in script.splitlines() if "final=true; else final=false" in line]
+    out = subprocess.run(
+        ["bash", "-c", f"{check}; echo $final"],
+        env={"GITHUB_REF_NAME": tag, "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout.strip() == ("true" if final else "false")
 
 
 def test_release_checks_the_image_version_before_pushing() -> None:
