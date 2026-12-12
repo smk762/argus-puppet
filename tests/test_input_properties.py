@@ -116,6 +116,9 @@ def _parsed(body: bytes) -> object:
 @example('{"\\u006beypoints":1,"keypoint\\u0073":[{"\\u004Beypoints":0}]}')
 @example('{"\\u0069\\u006d\\u0061\\u0067\\u0065\\u005f\\u0073\\u0068\\u0061\\u0032\\u0035\\u0036":0}')
 @example('{"k":"\\"keypoints\\"","keypoints":{"keypoints":[]}}')
+# A counted key whose only escape is written with upper-case hex digits (the generated bodies rarely hold one).
+@example('{"\\u006Beypoints":[]}')
+@example('{"results":[{"image\\u005Fsha256":"0","people":[{"keyp\\u006Fi\\u006Ets":[]}]}]}')
 def test_the_raw_count_is_never_under_what_the_parser_finds(text: str) -> None:
     body = text.encode()
     value = _parsed(body)

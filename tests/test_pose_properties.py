@@ -160,9 +160,15 @@ def test_handedness_of_a_mirrored_pose_is_the_negative(pose) -> None:
     h = handedness(c, m)
     assert np.isfinite(h)
     assert handedness(*mirror(c, m)) == -h  # exactly: the tie threshold must fall the same way for both
-    # In a batch too (numpy may add a batch's rows in another order than one pose's, so only the sign is exact).
-    batch = handedness(np.stack([c, mirror(c, m)[0]]), np.stack([m, mirror(c, m)[1]]))
-    assert batch[1] == -batch[0]
+    # In a batch too, and to the same number as alone: a pose must not tie in a set and not on its own.
+    mc, mm = mirror(c, m)
+    for batch in (
+        handedness(np.stack([c, mc]), np.stack([m, mm])),
+        handedness(np.stack([c, mc, c, mc, c]), np.stack([m, mm, m, mm, m]))[-2:][::-1],
+        handedness(np.stack([[c, mc]] * 3), np.stack([[m, mm]] * 3))[2],
+    ):
+        assert batch[0] == h
+        assert batch[1] == -h
 
 
 def _same_pose(a: tuple[np.ndarray, np.ndarray], b: tuple[np.ndarray, np.ndarray]) -> bool:
@@ -180,9 +186,10 @@ def test_canonicalize_is_the_same_for_a_pose_and_its_mirror_image(pose) -> None:
     assert _same_pose(kept, canonicalize(*mirror(c, m)))
     assert _same_pose(kept, (c, m)) or _same_pose(kept, mirror(c, m))  # one of the two, never a blend
     assert _same_pose(canonicalize(*kept), kept)
-    # In a batch the pose and its mirror image still come out as one pose.
+    # In a batch the pose and its mirror image still come out as one pose: the one each gives alone.
     both = canonicalize(np.stack([c, mirror(c, m)[0]]), np.stack([m, mirror(c, m)[1]]))
-    assert _same_pose((both[0][0], both[1][0]), (both[0][1], both[1][1]))
+    assert _same_pose((both[0][0], both[1][0]), kept)
+    assert _same_pose((both[0][1], both[1][1]), kept)
 
 
 KEYPOINT_SCORE = st.sampled_from([0.0, 0.05, 0.1, 0.2, 0.3, 0.9, 1.0])
