@@ -125,11 +125,15 @@ def extract_member(archive: bytes, member: str, expected_bytes: int) -> bytes:
     """The one member of zip *archive* named *member* (its last path component), read without ``extractall``.
 
     Refuses: no match or several, an absolute or ``..`` member path, a directory, or a declared size other than
-    *expected_bytes* (checked before inflating, so a zip bomb never expands)."""
+    *expected_bytes* (checked before inflating, so a zip bomb never expands). An archive or member zipfile cannot
+    read (damaged, a checksum or size that does not match its data) is refused too: every refusal is a
+    :class:`WeightsError`."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(archive))
     except zipfile.BadZipFile as exc:
         raise WeightsError(f"not a zip archive: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - a damaged directory fails in whatever way zipfile meets first
+        raise WeightsError(f"could not read the archive: {exc}") from exc
     with zf:
         matches = []
         for info in zf.infolist():
@@ -144,8 +148,13 @@ def extract_member(archive: bytes, member: str, expected_bytes: int) -> bytes:
         info = matches[0]
         if info.file_size != expected_bytes:
             raise WeightsError(f"{info.filename} is {info.file_size} bytes, not the pinned {expected_bytes}")
-        with zf.open(info) as f:
-            data = f.read(expected_bytes + 1)
+        try:
+            with zf.open(info) as f:
+                data = f.read(expected_bytes + 1)
+        except Exception as exc:  # noqa: BLE001 - a member that is not what its headers say fails in zipfile's own ways
+            # Its checksum, its size or where it starts is wrong, it is cut short, encrypted, or packed in a way this
+            # Python cannot unpack: refused like any other archive trick.
+            raise WeightsError(f"could not read {info.filename} from the archive: {exc}") from exc
     if len(data) != expected_bytes:
         raise WeightsError(f"{info.filename} inflated to {len(data)} bytes, not the pinned {expected_bytes}")
     return data
