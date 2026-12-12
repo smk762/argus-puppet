@@ -362,9 +362,17 @@ _SELF_MIRRORED = np.flatnonzero(np.arange(NUM_JOINTS) == BODY_FLIP)
 def _mirror_sum(terms: np.ndarray) -> np.ndarray:
     """The sum of per-joint ``(..., 17)`` terms, added in an order :func:`mirror` does not change: each left/right
     pair first, then the pairs. A plain sum adds a mirrored pose's terms in another order and rounds differently,
-    so a pose and its mirror image could land on different sides of the tie threshold."""
+    so a pose and its mirror image could land on different sides of the tie threshold.
+
+    The pairs are added one at a time, not with ``sum``: numpy picks a reduction's order from the array's shape and
+    layout, so one pose could round differently alone and in a batch, and tie in one and not in the other."""
     paired = terms + terms[..., BODY_FLIP]
-    return paired[..., _PAIR_FIRST].sum(axis=-1) + terms[..., _SELF_MIRRORED].sum(axis=-1)
+    total = np.zeros(terms.shape[:-1], dtype=np.float64)
+    for j in _PAIR_FIRST:
+        total = total + paired[..., j]
+    for j in _SELF_MIRRORED:
+        total = total + terms[..., j]
+    return total
 
 
 def _tie_key(c: np.ndarray, m: np.ndarray) -> np.ndarray:
