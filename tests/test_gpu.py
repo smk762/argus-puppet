@@ -135,7 +135,7 @@ def _broker(status: int, token: str = "s3cret-token"):
         return httpx.Response(status, text=f"refused: {request.headers.get('authorization', '')}")
 
     return BrokerCoordinator(
-        "http://iris.invalid:8120",
+        "https://iris.invalid:8120",
         tenant=gpu.TENANT,
         token=token,
         fallback=NullCoordinator(),
