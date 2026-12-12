@@ -5,11 +5,24 @@ build-backend = "hatchling.build"
 [project]
 name = "argus-puppet"
 dynamic = ["version"]
-description = "Body pose for the Argus suite: whole-body keypoints, pose embeddings, diversity and coverage metrics, and ControlNet pose conditioning (:8220)"
+description = "Body pose for the Argus suite: whole-body keypoints, pose embeddings, diversity and coverage metrics, and ControlNet pose conditioning"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "smk762" }]
+keywords = [
+    "body-pose",
+    "keypoints",
+    "pose-embeddings",
+    "pose-estimation",
+    "whole-body",
+    "controlnet",
+    "pose-conditioning",
+    "openpose",
+    "computer-vision",
+    "skeleton",
+    "argus-suite",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -65,6 +78,7 @@ Homepage = "https://dragonhound.dev/packages/puppet/"
 Documentation = "https://docs.dragonhound.dev/packages/puppet/"
 Repository = "https://github.com/smk762/argus-puppet"
 Issues = "https://github.com/smk762/argus-puppet/issues"
+"Argus suite" = "https://dragonhound.dev/#suite"
 
 [tool.hatch.version]
 source = "vcs"
