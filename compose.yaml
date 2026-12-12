@@ -72,8 +72,10 @@ services:
       ARGUS_PUPPET_GPU_MEM_LIMIT_MB: ${ARGUS_PUPPET_GPU_MEM_LIMIT_MB:-}
       # Share the card with the rest of the suite through argus-iris, the GPU broker (docs/deploy.md): the URL and
       # the token are enough (argus-cortex 0.15), here or in the suite file mounted above. Neither set: no gating.
-      # The token belongs in the host's .env or the suite file, never in this file.
-      # ARGUS_GPU_BROKER_URL: ${ARGUS_GPU_BROKER_URL:-}         # e.g. http://<IRIS_HOST>:8120
+      # The token belongs in the host's .env or the suite file, never in this file. Over plain http it is sent only
+      # to loopback or a host listed in ARGUS_PLAIN_HTTP_KEY_HOSTS (argus-cortex 0.20); otherwise the broker counts
+      # as unreachable and leases use the fallback.
+      # ARGUS_GPU_BROKER_URL: ${ARGUS_GPU_BROKER_URL:-}         # e.g. https://<IRIS_HOST>:8120
       # ARGUS_GPU_BROKER_TOKEN: ${ARGUS_GPU_BROKER_TOKEN:-}
       # Without a broker, "lease" is a host-wide lock file: mount one host directory into every GPU service (see
       # volumes below). "none" turns gating off even when the suite file names a broker.

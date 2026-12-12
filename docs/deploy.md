@@ -213,7 +213,7 @@ host, select the coordinator:
 | Variable | Meaning |
 |---|---|
 | `ARGUS_GPU_COORDINATOR` | Unset: `broker` when `ARGUS_GPU_BROKER_URL` is set, else `none` (no gating). Or name one: `none`, `lease` (a host-wide file lock plus a free-VRAM wait) or `broker` (argus-iris) |
-| `ARGUS_GPU_BROKER_URL` | argus-iris's URL, e.g. `http://<GPU_HOST>:<IRIS_PORT>` |
+| `ARGUS_GPU_BROKER_URL` | argus-iris's URL, e.g. `https://<GPU_HOST>:<IRIS_PORT>`. A token is not sent over plain `http://` unless the host is loopback or named in `ARGUS_PLAIN_HTTP_KEY_HOSTS` (argus-cortex 0.20); that broker then counts as unreachable and leases use the fallback |
 | `ARGUS_GPU_BROKER_TOKEN` | The broker token. Keep it in the host's `.env` or the [suite settings file](#the-suite-settings-file), never in a committed file |
 | `ARGUS_GPU_TENANT_MANIFEST` | The tenant manifest. The image sets `/app/gpu-tenant.yaml` (this repo's `gpu-tenant.yaml`); unset, `./gpu-tenant.yaml` then `/app/gpu-tenant.yaml` is used |
 | `ARGUS_GPU_TENANT` | Overrides the tenant name |
@@ -237,7 +237,7 @@ to get no gating. Set `ARGUS_GPU_COORDINATOR=none` to keep puppet out of a suite
 In the host's `.env`, beside `compose.yaml`, or as `-e` flags to `docker run`:
 
 ```bash
-ARGUS_GPU_BROKER_URL=http://<IRIS_HOST>:8120
+ARGUS_GPU_BROKER_URL=https://<IRIS_HOST>:8120
 ARGUS_GPU_BROKER_TOKEN=<IRIS_TOKEN>   # only when argus-iris is run with a token
 ```
 
