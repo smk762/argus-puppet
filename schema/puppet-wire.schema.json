@@ -190,6 +190,8 @@
                     "type": "number"
                   },
                   {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
                     "type": "number"
                   }
                 ],
@@ -213,6 +215,8 @@
                       "type": "number"
                     },
                     {
+                      "maximum": 1.0,
+                      "minimum": 0.0,
                       "type": "number"
                     }
                   ],
@@ -817,6 +821,8 @@
                 "type": "number"
               },
               {
+                "maximum": 1.0,
+                "minimum": 0.0,
                 "type": "number"
               }
             ],
@@ -1151,6 +1157,8 @@
                 "type": "number"
               },
               {
+                "maximum": 1.0,
+                "minimum": 0.0,
                 "type": "number"
               }
             ],
@@ -1630,6 +1638,28 @@
     },
     "PoseSetSource": {
       "description": "A set of poses, given inline or as a folder of sidecars under the data root: exactly one of the two.",
+      "oneOf": [
+        {
+          "properties": {
+            "results": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "results"
+          ]
+        },
+        {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      ],
       "properties": {
         "path": {
           "anyOf": [
@@ -2024,6 +2054,28 @@
     },
     "StatsRequest": {
       "description": "``POST /stats``: one set's pose diversity and coverage.",
+      "oneOf": [
+        {
+          "properties": {
+            "results": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "results"
+          ]
+        },
+        {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      ],
       "properties": {
         "params": {
           "$ref": "#/$defs/MetricParams",

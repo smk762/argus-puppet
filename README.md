@@ -150,7 +150,7 @@ it apart from other packages' `<stem>.json` sidecars). It is a `PoseResult`, the
 Keypoints are `(x, y, score)` in the image's pixels after EXIF orientation; a point the model could not place has
 score 0. Boxes are `[x, y, w, h]`. People are listed largest first, and `primary` picks the main subject by the same
 rule argus-curator uses for its primary face. Each person's `labels` are the coarse stance, arms and facing
-of [docs/metrics.md](docs/metrics.md#labels). The authoritative field list is `src/argus_puppet/models.py`, rendered
+of [docs/metrics.md](docs/metrics.md#labels). The authoritative field list is `argus_cortex.pose_wire` (re-exported by `src/argus_puppet/models.py`), rendered
 to [`schema/puppet-wire.schema.json`](schema/puppet-wire.schema.json) (`argus-puppet schema`); CI fails if the two
 drift. A 1.x reader ignores unknown fields, so it accepts any later 1.y document.
 
@@ -184,7 +184,7 @@ make install   # uv venv + editable install with the dev, server, cli and cpu ex
 make test      # pytest
 make lint      # ruff check + format check (pinned ruff)
 make format    # ruff format + fix
-make schema    # regenerate schema/puppet-wire.schema.json after changing models.py
+make schema    # regenerate schema/puppet-wire.schema.json after a cortex bump that changes pose_wire
 make docs      # regenerate docs/cli.md after changing a command
 ```
 

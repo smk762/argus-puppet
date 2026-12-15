@@ -135,7 +135,8 @@ def _broker(status: int, token: str = "s3cret-token"):
         return httpx.Response(status, text=f"refused: {request.headers.get('authorization', '')}")
 
     return BrokerCoordinator(
-        "http://iris.invalid:8120",
+        # https: cortex 0.20 does not send a broker token over plain http, so the mock would never be called.
+        "https://iris.invalid:8120",
         tenant=gpu.TENANT,
         token=token,
         fallback=NullCoordinator(),

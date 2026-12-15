@@ -38,12 +38,11 @@ schema, and CI's `argus-puppet schema --check` fails on drift. Older payloads st
 
 - Good: readers that check only the major (curator requires major 1) keep working across minors.
 - Bad: nothing can be renamed or removed without a major, which every reader has to take.
-- Gap: pose wire types are to move into cortex once a second package reads them. That item is still open (#1,
-  phase 3).
+- Moved: the models now live in `argus_cortex.pose_wire`, so a new minor is a cortex release first (ADR-0013).
 
 ## When to revisit
 
-When a second package reads the pose types and they move to cortex (#1).
+Done in ADR-0013; revisit with it.
 
 ## Sources
 

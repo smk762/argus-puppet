@@ -164,7 +164,7 @@ def test_set_stats() -> None:
         items=[
             PoseSetItem(image="a.jpg", usable=True, cluster=0, xy=(0.1, 0.2)),
             PoseSetItem(image="b.jpg", usable=True, cluster=0, xy=(0.3, 0.2)),
-            PoseSetItem(image="c.jpg", usable=False),
+            PoseSetItem(image="c.jpg", usable=False, unusable_reason="too_few_joints"),
         ],
         params=params(),
     )
@@ -315,3 +315,14 @@ def test_wire_1_2_adds_optional_unusable_reasons() -> None:
         ("PoseSetComparison", "reference_unusable_reasons"),
     ):
         assert fld in defs[model]["properties"] and fld not in defs[model].get("required", [])
+
+
+def test_the_skeleton_agrees_with_the_wire_layout() -> None:
+    """The wire's layout constants (argus_cortex.pose_wire) are what puppet's skeleton and embedding compute with."""
+    from argus_cortex import pose_wire
+
+    from argus_puppet import embedding, skeleton
+
+    assert {name: (part.start, part.stop) for name, part in skeleton.PARTS.items()} == pose_wire.POSE_PARTS
+    assert len(embedding.CORE_JOINTS) == pose_wire.NUM_CORE_JOINTS
+    assert skeleton.NUM_KEYPOINTS == pose_wire.NUM_KEYPOINTS
