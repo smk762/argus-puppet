@@ -71,9 +71,11 @@ def test_bad_values_raise_config_error(monkeypatch, key, value, match) -> None:
         Settings.from_env()
 
 
-def test_a_mistyped_read_only_flag_is_off(monkeypatch) -> None:
+def test_a_mistyped_read_only_flag_is_refused(monkeypatch) -> None:
+    """A typo must not leave a server meant to be read-only writable."""
     monkeypatch.setenv("ARGUS_PUPPET_READ_ONLY", "enabled")
-    assert Settings.from_env().read_only is False
+    with pytest.raises(ConfigError, match="ARGUS_PUPPET_READ_ONLY 'enabled': use 1"):
+        Settings.from_env()
 
 
 # ── the age check's URL: puppet's own variable, then the suite's name for curator ────────────────────────────────
