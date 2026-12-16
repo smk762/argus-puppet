@@ -401,7 +401,7 @@ def test_a_broker_refusal_is_503_without_retry_after(settings, fake, cuda, monke
 
     monkeypatch.setenv("ARGUS_GPU_BROKER_TOKEN", "s3cret-token")
     broker = BrokerCoordinator(
-        "http://iris.invalid:8120",
+        "https://iris.invalid:8120",
         tenant=gpu.TENANT,
         token="s3cret-token",
         fallback=NullCoordinator(),

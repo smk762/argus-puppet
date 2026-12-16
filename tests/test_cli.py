@@ -477,7 +477,7 @@ def test_pose_with_a_broker_refusal_says_it_is_the_operators(monkeypatch, tmp_pa
     _fake_estimator(monkeypatch)
     monkeypatch.setenv("ARGUS_GPU_BROKER_TOKEN", "s3cret-token")
     broker = BrokerCoordinator(
-        "http://iris.invalid:8120",
+        "https://iris.invalid:8120",
         tenant=gpu.TENANT,
         token="s3cret-token",
         fallback=NullCoordinator(),
