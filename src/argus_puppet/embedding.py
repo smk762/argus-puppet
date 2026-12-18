@@ -343,15 +343,36 @@ _HANDEDNESS_EPS = 1e-9
 
 
 def handedness(coords: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """A score that changes sign under :func:`mirror`: the weighted mean x of the confident joints, with the mean of
-    ``x * y`` as the tie-break. Shape ``(...)``."""
+    """A score that changes sign under :func:`mirror`, exactly (see :func:`_mirror_sum`): the weighted mean x of the
+    confident joints, with the mean of ``x * y`` as the tie-break. Shape ``(...)``."""
     c = np.asarray(coords, dtype=np.float64)
     m = np.asarray(mask, dtype=bool)
     w = JOINT_WEIGHTS * m
-    total = np.maximum(w.sum(axis=-1), 1e-12)
-    first = (w * c[..., 0]).sum(axis=-1) / total
-    second = (w * c[..., 0] * c[..., 1]).sum(axis=-1) / total
+    total = np.maximum(_mirror_sum(w), 1e-12)
+    first = _mirror_sum(w * c[..., 0]) / total
+    second = _mirror_sum(w * c[..., 0] * c[..., 1]) / total
     return np.where(np.abs(first) > _HANDEDNESS_EPS, first, second)
+
+
+# One joint of each left/right pair, and the joints that are their own mirror image (the nose).
+_PAIR_FIRST = np.flatnonzero(np.arange(NUM_JOINTS) < BODY_FLIP)
+_SELF_MIRRORED = np.flatnonzero(np.arange(NUM_JOINTS) == BODY_FLIP)
+
+
+def _mirror_sum(terms: np.ndarray) -> np.ndarray:
+    """The sum of per-joint ``(..., 17)`` terms, added in an order :func:`mirror` does not change: each left/right
+    pair first, then the pairs. A plain sum adds a mirrored pose's terms in another order and rounds differently,
+    so a pose and its mirror image could land on different sides of the tie threshold.
+
+    The pairs are added one at a time, not with ``sum``: numpy picks a reduction's order from the array's shape and
+    layout, so one pose could round differently alone and in a batch, and tie in one and not in the other."""
+    paired = terms + terms[..., BODY_FLIP]
+    total = np.zeros(terms.shape[:-1], dtype=np.float64)
+    for j in _PAIR_FIRST:
+        total = total + paired[..., j]
+    for j in _SELF_MIRRORED:
+        total = total + terms[..., j]
+    return total
 
 
 def _tie_key(c: np.ndarray, m: np.ndarray) -> np.ndarray:
@@ -372,7 +393,8 @@ def canonicalize(coords: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.n
 
     Mirror-invariant: ``canonicalize(*mirror(c, m))`` equals ``canonicalize(c, m)``. When handedness ties (a pose
     with every confident joint on the midline, say, or one that is numerically its own mirror image) the
-    lexicographically smaller of the two (mask, then coordinates) is taken.
+    lexicographically smaller of the two (mask, then coordinates) is taken. The two results agree in the mask and in
+    every confident joint; a masked joint's coordinates carry no meaning and are not compared.
     """
     c = np.asarray(coords, dtype=np.float64)
     m = np.asarray(mask, dtype=bool)
