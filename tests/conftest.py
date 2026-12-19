@@ -16,12 +16,21 @@ from typing import Any
 import numpy as np
 import pytest
 from argus_cortex.gpu import GpuLease
+from hypothesis import settings as _hyp
 from PIL import Image, ImageDraw
 
 from argus_puppet import registry
 from argus_puppet.config import Settings
 from argus_puppet.models import EstimatorProvenance, PersonPose
 from argus_puppet.skeleton import NUM_KEYPOINTS
+
+# Property tests (hypothesis): CI runs a fixed set of examples, so a red run is the same run on a re-try and a
+# green one doesn't hide a flake behind luck; a local run explores new ones. HYPOTHESIS_PROFILE=deep hunts
+# (thousands of examples per test) when the pose maths or an input parser changes.
+_hyp.register_profile("ci", derandomize=True, deadline=None, print_blob=True, database=None)
+_hyp.register_profile("dev", deadline=None)
+_hyp.register_profile("deep", deadline=None, max_examples=3000)
+_hyp.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 
 @pytest.fixture(autouse=True)

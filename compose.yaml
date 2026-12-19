@@ -86,7 +86,7 @@ services:
     # volumes:
     #   - puppet-models:/models
     #   - /etc/argus:/etc/argus:ro
-    #   - ${ARGUS_GPU_LOCK_DIR:-/tmp/argus-gpu}:/run/argus-gpu
+    #   - ${ARGUS_GPU_LOCK_DIR:-/run/argus-gpu}:/run/argus-gpu  # root:argus, never world-writable (cortex docs/gpu.md)
     deploy:
       resources:
         reservations:
