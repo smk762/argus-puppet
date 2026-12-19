@@ -1,8 +1,10 @@
 """The wire contract: what a pose sidecar, the server and the CLI's ``--json`` carry.
 
 This module is the API surface other packages code against (argus-proof, argus-curator, argus-darkroom, the demo
-UI). Top-level payloads subclass the versioned base and carry ``puppet_version``; nested types do not.
-``schema/puppet-wire.schema.json`` is rendered from here (``argus-puppet schema``) and CI fails if it drifts.
+UI). Models that match argus-cortex's ``pose_wire`` are re-exported from there; the rest stay here, where their
+fields or validators still differ. Top-level payloads subclass the versioned base and carry ``puppet_version``;
+nested types do not. ``schema/puppet-wire.schema.json`` is rendered from here (``argus-puppet schema``) and CI
+fails if it drifts.
 
 Conventions everywhere:
 
@@ -20,25 +22,31 @@ removing one is a new major. Then ``make schema`` and commit ``schema/puppet-wir
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
+from argus_cortex.pose_wire import (
+    Coverage,
+    EstimatorProvenance,
+    Health,
+    MetricParams,
+    PartScores,
+    PoseCluster,
+    PoseLabels,
+    RenderOptions,
+    _check_bbox,
+    _check_keypoints,
+)
+from argus_cortex.pose_wire import (
+    ModelRef as ModelRef,
+)
 from argus_cortex.wire import make_versioned_base, render_schema
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator, model_validator
 
-from argus_puppet.embedding import (
-    DEFAULT_MIN_JOINT_SCORE,
-    DEFAULT_MIN_SHARED_JOINTS,
-    DEFAULT_MIN_SHARED_LIMB_JOINTS,
-    DEFAULT_MIN_USABLE_JOINTS,
-    NUM_CORE_JOINTS,
-    UNUSABLE_REASONS,
-    UnusableReason,
-)
+from argus_puppet.embedding import NUM_CORE_JOINTS, UNUSABLE_REASONS, UnusableReason
 from argus_puppet.skeleton import LAYOUT, NUM_KEYPOINTS, part_mean_scores
 
 # 1.0: initial contract.
@@ -76,24 +84,6 @@ Unit = Annotated[float, Field(ge=0.0, le=1.0)]
 Count = Annotated[int, Field(ge=0)]
 Layout = Literal["coco_wholebody_133"]
 
-
-def _check_keypoints(points: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
-    for i, (x, y, s) in enumerate(points):
-        if not (math.isfinite(x) and math.isfinite(y)):
-            raise ValueError(f"keypoint {i}: coordinates must be finite (score an unplaced point 0 instead)")
-        if not 0.0 <= s <= 1.0:
-            raise ValueError(f"keypoint {i}: score {s} is outside [0, 1]")
-    return points
-
-
-def _check_bbox(box: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
-    if not all(math.isfinite(v) for v in box):
-        raise ValueError("bbox values must be finite")
-    if box[2] < 0 or box[3] < 0:
-        raise ValueError("bbox width and height must be >= 0")
-    return box
-
-
 Keypoint = tuple[float, float, float]
 Keypoints = Annotated[
     list[Keypoint],
@@ -112,57 +102,11 @@ BBox = Annotated[
 ]
 
 
-# ── provenance ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-class ModelRef(BaseModel):
-    """One pinned model file, as a result records it."""
-
-    name: str = Field(..., description="Registry name, e.g. 'dwpose-l-384x288' or 'yolox_m'.")
-    sha256: Sha256 = Field(..., description="SHA-256 of the model file that ran (lower-case hex).")
-    license: str = Field(..., description="SPDX licence of the weights, e.g. 'Apache-2.0'.")
-    bytes: int = Field(..., ge=0, description="Size of the model file in bytes.")
-
-
-class EstimatorProvenance(BaseModel):
-    """What produced a set of keypoints: the detector and pose model, where they ran, and the detection settings."""
-
-    name: str = Field(..., description="The estimator pipeline, e.g. 'topdown' (a person detector, then a pose model).")
-    layout: Layout = Field(LAYOUT, description="Keypoint layout of the output.")
-    detector: ModelRef = Field(..., description="The person detector.")
-    pose: ModelRef = Field(..., description="The pose model.")
-    provider: str = Field(..., description="ONNX Runtime execution provider used, e.g. 'CPUExecutionProvider'.")
-    package_version: str = Field(..., description="argus-puppet version that ran the estimator.")
-    det_threshold: Unit = Field(..., description="Minimum detector score for a person box to be kept.")
-    nms_iou: Unit = Field(..., description="IoU above which overlapping person boxes are suppressed.")
-
-
 # ── per image ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-class PartScores(BaseModel):
-    """Mean keypoint score of each part of one person (keys match ``skeleton.PARTS``)."""
-
-    body: Unit = Field(..., description="Mean score of the 17 body joints (0-16).")
-    feet: Unit = Field(..., description="Mean score of the 6 foot points (17-22).")
-    face: Unit = Field(..., description="Mean score of the 68 face landmarks (23-90).")
-    left_hand: Unit = Field(..., description="Mean score of the 21 left-hand points (91-111).")
-    right_hand: Unit = Field(..., description="Mean score of the 21 right-hand points (112-132).")
-
 
 Stance = Literal["standing", "jumping", "crouching", "seated", "lying", "unknown"]
 Arms = Literal["up", "out", "down", "mixed", "unknown"]
 Facing = Literal["front", "back", "left", "right", "unknown"]
-
-
-class PoseLabels(BaseModel):
-    """Coarse labels derived from keypoints (geometry rules, not a classifier). 'unknown' when the joints a rule
-    needs are not confident enough. Facing is the subject's, as seen by the camera: 'left' means they face the
-    image's left."""
-
-    stance: Stance = "unknown"
-    arms: Arms = "unknown"
-    facing: Facing = "unknown"
 
 
 class PersonPose(BaseModel):
@@ -245,15 +189,6 @@ class PoseResult(_Versioned):
 
 # ── set metrics ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-
-class Coverage(BaseModel):
-    """How many usable poses carry each label. Producers list every label of each kind, zero or not."""
-
-    stance: dict[Stance, Count] = Field(default_factory=dict, description="Count per stance label.")
-    arms: dict[Arms, Count] = Field(default_factory=dict, description="Count per arms label.")
-    facing: dict[Facing, Count] = Field(default_factory=dict, description="Count per facing label.")
-
-
 _REASONS_HELP = (
     "'no_person' (no primary person), 'no_confident_torso' (neither a hip nor a shoulder at params.min_joint_score), "
     "'no_confident_hip' (a shoulder but no hip, e.g. a waist-up crop), 'no_confident_shoulder' (a hip but no "
@@ -297,15 +232,6 @@ class PoseSetItem(BaseModel):
         return self
 
 
-class PoseCluster(BaseModel):
-    """A group of similar poses."""
-
-    id: int = Field(..., ge=0, description="Cluster id, 0 for the largest.")
-    size: int = Field(..., ge=1, description="Number of usable poses in it.")
-    share: Unit = Field(..., description="size / the set's usable count.")
-    medoid: str = Field(..., description="The image whose pose is most central to the cluster.")
-
-
 # Average-linkage cut, in torso units. Two renders of one pose with estimator-level noise and a few degrees of limb
 # variation sit 0.05-0.2 apart; the nearest distinct presets of the synthetic library (standing vs hands-on-hips,
 # T-pose vs reach) sit 0.35 and more apart, and different stances 0.6-1.5. See docs/metrics.md.
@@ -319,47 +245,6 @@ DEFAULT_DIVERSITY_SCALE = 0.3
 # share only their upper bodies can match at 0.05 whatever their legs do (a waist-up standing output against a
 # full-body seated frame).
 DEFAULT_MIN_CLOSE_JOINTS = NUM_CORE_JOINTS
-
-
-class MetricParams(BaseModel):
-    """The thresholds a set's metrics were computed with. Every field has the suite default, so ``{}`` (or leaving
-    ``params`` out of a request) means "the defaults"."""
-
-    min_joint_score: Unit = Field(DEFAULT_MIN_JOINT_SCORE, description="A joint counts as confident at or above this.")
-    min_usable_joints: int = Field(
-        DEFAULT_MIN_USABLE_JOINTS,
-        ge=1,
-        le=17,
-        description="Confident body joints a primary person needs for the image to be usable.",
-    )
-    cluster_threshold: float = Field(
-        DEFAULT_CLUSTER_THRESHOLD, ge=0.0, description="Pose distance below which two poses join the same cluster."
-    )
-    min_shared_joints: int = Field(
-        DEFAULT_MIN_SHARED_JOINTS,
-        ge=1,
-        le=17,
-        description="Body joints that must be confident in both poses for their distance to be defined.",
-    )
-    min_shared_limb_joints: int = Field(
-        DEFAULT_MIN_SHARED_LIMB_JOINTS,
-        ge=0,
-        le=8,
-        description="Of those, how many must be limb joints (elbows, wrists, knees, ankles).",
-    )
-    diversity_scale: float = Field(
-        DEFAULT_DIVERSITY_SCALE,
-        gt=0.0,
-        description="Distance scale of the diversity score: a pair this far apart adds 1 - 1/e (0.63) to the mean.",
-    )
-    min_close_joints: int = Field(
-        DEFAULT_MIN_CLOSE_JOINTS,
-        ge=0,
-        le=NUM_CORE_JOINTS,
-        description="Of the 12 non-head body joints (shoulders, elbows, wrists, hips, knees, ankles), how many two "
-        "poses must share before their distance can call them a close pose match (compare) or duplicates (library "
-        "dedupe). 12 means the whole limb skeleton: a waist-up pose is never a close match to a full-body frame.",
-    )
 
 
 class PoseSetStats(_Versioned):
@@ -577,37 +462,6 @@ class PoseSetComparison(_Versioned):
 Fit = Literal["contain", "cover", "stretch", "skeleton"]
 
 
-class RenderOptions(BaseModel):
-    """How to draw an OpenPose-convention skeleton control image (see docs/conditioning.md)."""
-
-    body: bool = Field(True, description="Draw the 18-joint body.")
-    hands: bool = Field(True, description="Draw both hands.")
-    face: bool = Field(True, description="Draw the face landmarks.")
-    width: int | None = Field(None, ge=1, le=8192, description="Output width; default the source image's.")
-    height: int | None = Field(None, ge=1, le=8192, description="Output height; default the source image's.")
-    min_score: Unit = Field(
-        0.3,
-        description="Visibility threshold, as the DWPose annotator applies it: a body joint is drawn when its score is "
-        "above this (the synthesised neck only when both shoulders are), a hand or face point at or above it.",
-    )
-    fit: Fit = Field(
-        "contain",
-        description="How the source frame maps onto a canvas of another shape: 'contain' (letterbox, the default), "
-        "'cover' (fill, cropping), 'stretch' (distorts), or 'skeleton' (fit the drawn points into the canvas less "
-        "margin, ignoring the source frame).",
-    )
-    primary_only: bool = Field(False, description="Draw only the primary person (default: everyone).")
-    stroke_scale: Annotated[float, Field(gt=0.0, le=64.0)] | Literal["auto"] = Field(
-        "auto",
-        description="Multiplies every line width and radius. 'auto' (the default) is min(width, height) / 512: the "
-        "annotators draw at a 512 px working resolution and resize to the output, so their strokes scale with the "
-        "canvas (below 1 under 512 px). 1 draws the annotator's pixel sizes at any canvas size.",
-    )
-    margin: float = Field(
-        0.05, ge=0.0, lt=0.5, description="fit='skeleton' only: the fraction of each side kept clear on every edge."
-    )
-
-
 class PoseLibraryEntry(BaseModel):
     """One pose in a library: its keypoints and where they came from."""
 
@@ -647,44 +501,6 @@ class PoseLibrary(_Versioned):
         if dupes:
             raise ValueError(f"duplicate entry ids: {', '.join(dupes)}")
         return entries
-
-
-# ── service ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-class Health(_Versioned):
-    """``GET /health``."""
-
-    version: str = Field(..., description="argus-puppet package version.")
-    read_only: bool = Field(..., description="Whether state-changing routes are refused.")
-    models: dict[str, bool] = Field(
-        default_factory=dict, description="Registry name -> whether its verified file is present."
-    )
-    pose_model: str = Field(..., description="Registry name of the pose model requests use.")
-    detector_model: str = Field(..., description="Registry name of the person detector requests use.")
-    provider: str | None = Field(None, description="ONNX Runtime provider in use, once a model is loaded.")
-    device: str = Field(
-        "cpu",
-        description="Where pose work runs: 'cuda' or 'cpu'. With ARGUS_PUPPET_DEVICE=auto it is 'cpu' once CUDA is "
-        "known to be unusable (cuda_unavailable says why); with ARGUS_PUPPET_DEVICE=cuda it stays 'cuda' and pose "
-        "requests are refused (503) while cuda_unavailable is set.",
-    )
-    cuda_unavailable: str | None = Field(
-        None,
-        description="Why CUDA cannot be used in this process, when the device setting wants it (auto or cuda) and it "
-        "is known to be missing: no CUDA provider in onnxruntime, no driver or GPU, or a session that came back "
-        "without CUDA. null while CUDA is usable or not wanted (and in payloads before puppet_version 1.3).",
-    )
-    gpu_coordinator: str = Field(
-        "none", description="GPU lease coordinator mode (ARGUS_GPU_COORDINATOR): 'none', 'lease' or 'broker'."
-    )
-    last_lease_via: str | None = Field(
-        None,
-        description="How the last GPU lease was granted: 'local' (the none or lease coordinator), 'broker', or "
-        "'fallback' (the broker could not be reached and ARGUS_GPU_BROKER_FALLBACK granted it). null before the "
-        "first lease (and in payloads before puppet_version 1.3).",
-    )
-    free_vram_mb: int | None = Field(None, ge=0, description="Free GPU memory, when on CUDA and measurable.")
 
 
 # ── folder runs ──────────────────────────────────────────────────────────────────────────────────────────────────
