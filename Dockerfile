@@ -6,7 +6,7 @@
 #   docker build --build-arg VERSION=0.1.0 --build-arg GPU=1 -t argus-puppet:gpu .  # CUDA (:<version>-gpu)
 #
 # Models are not baked in: mount a volume at /models and fill it with `argus-puppet models fetch` (docs/deploy.md).
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 # Pin past the eMudhra/emSign incident (discuss.python.org/t/109576). A floating
 # :latest tag can stay cached on a pre-0.13.4 digest.

@@ -10,19 +10,16 @@ after its bytes are verified:
   named ``archive_member`` is read (never ``extractall``; a member with an absolute path or ``..`` is refused, and
   one whose declared size is not the pinned size is refused before it is inflated);
 * the ``.onnx`` bytes must be the pinned size and hash to the pinned ``sha256``;
-* the file is written beside its destination and moved into place with ``os.replace``.
+* the file is written beside its destination and moved into place with ``os.replace``
+  (:func:`argus_cortex.fs.write_atomic`).
 
 Tests pass a fake *fetcher* (``url -> bytes``), so no test touches the network.
 """
 
 from __future__ import annotations
 
-import contextlib
-import hashlib
 import io
-import os
 import socket
-import tempfile
 import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -30,6 +27,8 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 import structlog
+from argus_cortex.fs import write_atomic
+from argus_cortex.hashing import sha256_hex
 
 from argus_puppet import registry, runtime
 from argus_puppet.config import Settings
@@ -117,10 +116,6 @@ def net_fetcher(url: str, max_bytes: int) -> bytes:
     return reply.raise_for_status().body
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def extract_member(archive: bytes, member: str, expected_bytes: int) -> bytes:
     """The one member of zip *archive* named *member* (its last path component), read without ``extractall``.
 
@@ -160,22 +155,6 @@ def extract_member(archive: bytes, member: str, expected_bytes: int) -> bytes:
     return data
 
 
-def write_atomic(path: Path, data: bytes) -> None:
-    """Write *data* to *path* via a temp file in the same directory and ``os.replace``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".part")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        with contextlib.suppress(OSError):  # best effort: the temp file may already be gone
-            os.unlink(tmp)
-        raise
-
-
 def status(settings: Settings, names: Iterable[str] | None = None, *, verify: bool = True) -> list[ModelStatus]:
     """Each pinned model's file status (*verify* hashes the files that are present)."""
     out = []
@@ -206,14 +185,15 @@ def fetch_model(settings: Settings, name: str, *, fetcher: Fetcher | None = None
     except Exception as exc:  # noqa: BLE001 - net refusals, HTTP errors, timeouts: all "could not fetch"
         raise WeightsError(f"could not download {name} from {_host(m.url)}: {exc}") from exc
     if m.archive_sha256 is not None:
-        if _sha256(body) != m.archive_sha256:
+        if sha256_hex(body) != m.archive_sha256:
             raise WeightsError(f"the archive for {name} does not match its pinned SHA-256")
         body = extract_member(body, m.archive_member or "", m.bytes)
     if len(body) != m.bytes:
         raise WeightsError(f"{name} is {len(body)} bytes, not the pinned {m.bytes}")
-    if _sha256(body) != m.sha256:
+    if sha256_hex(body) != m.sha256:
         raise WeightsError(f"{name} does not match its pinned SHA-256")
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(path, body)
     except OSError as exc:  # a read-only model directory, a full disk
         raise WeightsError(f"could not write {name} to {path}: {exc.strerror or exc}") from exc
