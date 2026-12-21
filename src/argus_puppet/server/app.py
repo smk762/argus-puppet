@@ -53,7 +53,7 @@ import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from argus_cortex.fs import PathRefused, is_within, safe_basename, safe_join
 from argus_cortex.gpu import GpuCoordinator, free_vram_mb
@@ -344,10 +344,7 @@ def health(state: AppState) -> Health:
 # ── JSON bodies and pose sets ────────────────────────────────────────────────────────────────────────────────────
 
 
-M = TypeVar("M", bound=BaseModel)
-
-
-async def read_json(
+async def read_json[M: BaseModel](
     request: Request,
     model: type[M],
     cap: int,
