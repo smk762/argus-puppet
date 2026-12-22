@@ -66,6 +66,8 @@ def js_divergence(p: Mapping[str, int] | Sequence[float], q: Mapping[str, int] |
         qa = np.asarray(q, dtype=np.float64)
     if pa.shape != qa.shape:
         raise ValueError(f"histograms differ in length: {pa.shape} vs {qa.shape}")
+    if not np.isfinite(pa).all() or not np.isfinite(qa).all():
+        raise ValueError("histogram counts must be finite")
     if (pa < 0).any() or (qa < 0).any():
         raise ValueError("histogram counts must be >= 0")
     sp, sq = pa.sum(), qa.sum()

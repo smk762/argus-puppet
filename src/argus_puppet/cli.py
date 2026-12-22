@@ -561,12 +561,19 @@ def render(
     items = _render_sources(source, recursive=recursive)
     if not items:
         raise fail(f"nothing to render under {source} (no images or sidecars)")
-    single_file = len(items) == 1 and out.suffix.lower() == ".png"
-    if single_file:  # never draw over the photo or the sidecar being rendered
+    if len(items) == 1:  # never draw over the photo or the sidecar being rendered
+        from argus_puppet.models import sidecar_path
+
         path, sidecar = items[0]
-        sources = (path, sidecar, sidecars.image_for_sidecar(sidecar) if sidecar is not None else None)
+        sources = (
+            path,
+            sidecar,
+            sidecar_path(path),
+            sidecars.image_for_sidecar(sidecar) if sidecar is not None else None,
+        )
         if any(p is not None and out.resolve() == p.resolve() for p in sources):
             raise fail(f"{out} is the source being rendered: choose another --out")
+    single_file = len(items) == 1 and out.suffix.lower() == ".png"
     if not single_file:
         out.mkdir(parents=True, exist_ok=True)
         if source.is_dir() and out.resolve() == source.resolve():
@@ -574,6 +581,7 @@ def render(
     base = source if source.is_dir() else source.parent
     settings = None
     written = failed = 0
+    seen_targets: set[Path] = set()
     for path, sidecar in items:
         try:
             if sidecar is not None:
@@ -601,6 +609,11 @@ def render(
         else:
             rel = path.parent.relative_to(base) if path.is_relative_to(base) else Path()
             target = out / rel / (_stem(path) + CONTROL_SUFFIX)
+            if target in seen_targets:
+                typer.echo(f"failed {path}: control image collides with an earlier source at {target}", err=True)
+                failed += 1
+                continue
+            seen_targets.add(target)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(png)

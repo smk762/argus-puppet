@@ -34,6 +34,7 @@ def test_the_youngest_face_or_body_counts() -> None:
         None,
         [],
         {"faces": "no"},
+        {"faces": [], "people_check": "ok", "people": []},  # missing source fails closed
         answer(source="fairface"),
         answer(check="detection_failed", people_error="boom"),
         answer(check="body_ages_failed"),

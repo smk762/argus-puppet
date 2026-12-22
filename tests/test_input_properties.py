@@ -252,7 +252,7 @@ def expected_min_age(payload: object) -> float | None | type[AgeUnavailable]:
     vouches = (
         type(found_faces) is list
         and type(bodies) is list
-        and payload.get("source", "mivolo") == "mivolo"
+        and payload.get("source") == "mivolo"
         and payload.get("people_check") == "ok"
         and all(type(f) is dict and is_estimate(f.get("age_estimate_years")) for f in found_faces)
         and all(type(p) is dict for p in bodies)

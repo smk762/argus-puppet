@@ -420,3 +420,29 @@ def test_health_says_how_the_last_lease_was_granted(settings, fake, cuda) -> Non
     assert client.get("/health").json()["last_lease_via"] is None
     assert _post(client, draw_image()).status_code == 200
     assert client.get("/health").json()["last_lease_via"] == "local"
+
+
+def test_admission_slot_releases_synchronously_on_cancel() -> None:
+    import asyncio
+
+    from argus_puppet.server.app import Admission
+
+    async def run() -> None:
+        admit = Admission(1)
+        assert not hasattr(admit, "_lock")
+        started = asyncio.Event()
+
+        async def hold() -> None:
+            async with admit.slot():
+                started.set()
+                await asyncio.sleep(10)
+
+        task = asyncio.create_task(hold())
+        await started.wait()
+        assert admit.in_flight == 1
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert admit.in_flight == 0
+
+    asyncio.run(run())

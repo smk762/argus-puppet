@@ -191,6 +191,7 @@ class FolderLease:
         """Between images: if the broker asked for the GPU back, release it and queue for it again."""
         if should_yield(self.handle):
             self._stack.close()
+            self.handle = None
             self._stack = contextlib.ExitStack()
             self._take()
 

@@ -331,7 +331,7 @@ def test_render_never_draws_over_the_photo_or_sidecar_it_renders(monkeypatch, tm
     photo.write_bytes(draw_image(80, 60))
     _fake_estimator(monkeypatch)
     before = photo.read_bytes(), sidecar.read_bytes()
-    for source, out in ((photo, photo), (sidecar, photo)):
+    for source, out in ((photo, photo), (sidecar, photo), (photo, sidecar), (sidecar, sidecar)):
         result = runner.invoke(app, ["render", str(source), "--out", str(out)])
         assert result.exit_code == 1 and "is the source being rendered" in result.output, (source, out)
     assert (photo.read_bytes(), sidecar.read_bytes()) == before
@@ -345,6 +345,19 @@ def test_render_a_write_that_fails_is_that_items_failure_and_the_rest_still_rend
     assert result.exit_code == 1 and _exited_cleanly(result), result.output
     assert "failed" in result.output and "00_standing" in result.output
     assert (out / "01_t_pose.openpose.png").is_file() and (out / "02_arms_up.openpose.png").is_file()
+
+
+def test_render_folder_refuses_same_stem_collision(monkeypatch, tmp_path) -> None:
+    folder = tmp_path / "set"
+    folder.mkdir()
+    (folder / "a.jpg").write_bytes(draw_image(80, 60))
+    (folder / "a.png").write_bytes(draw_image(80, 60))
+    _fake_estimator(monkeypatch)
+    out = tmp_path / "controls"
+    result = runner.invoke(app, ["render", str(folder), "--out", str(out)])
+    assert result.exit_code == 1 and _exited_cleanly(result), result.output
+    assert "collides" in result.output
+    assert (out / "a.openpose.png").is_file()
 
 
 def test_library_build_and_sample(tmp_path) -> None:

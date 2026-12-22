@@ -42,7 +42,8 @@ models (`docs/index.md`).
 
 ## Consequences
 
-- Good: no model's licence keeps a downstream use out, and a result says exactly which bytes produced it.
+- Good: each weight file's declared licence is permissive (Apache-2.0, MIT or BSD), and a result says exactly which
+  bytes produced it. (This check covers only the weight file's declared licence, not its training-data terms.)
 - Bad: the weights were trained on COCO-WholeBody, whose dataset terms say research and non-commercial use. The
   registry and `docs/models.md` record this caveat and draw no conclusion (#3, "Known gaps"). Every 133-keypoint
   model the project found shares it (`docs/models.md`).

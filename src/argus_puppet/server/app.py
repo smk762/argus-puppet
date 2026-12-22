@@ -118,19 +118,16 @@ class Admission:
     def __init__(self, limit: int) -> None:
         self.limit = limit
         self.in_flight = 0
-        self._lock = asyncio.Lock()
 
     @contextlib.asynccontextmanager
     async def slot(self) -> AsyncIterator[None]:
-        async with self._lock:
-            if self.in_flight >= self.limit:
-                raise HTTPException(503, "busy: try again", headers={"Retry-After": str(BUSY_RETRY_S)})
-            self.in_flight += 1
+        if self.in_flight >= self.limit:
+            raise HTTPException(503, "busy: try again", headers={"Retry-After": str(BUSY_RETRY_S)})
+        self.in_flight += 1
         try:
             yield
         finally:
-            async with self._lock:
-                self.in_flight -= 1
+            self.in_flight -= 1
 
 
 @dataclass

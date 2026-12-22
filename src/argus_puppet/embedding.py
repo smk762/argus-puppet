@@ -347,10 +347,12 @@ def handedness(coords: np.ndarray, mask: np.ndarray) -> np.ndarray:
     confident joints, with the mean of ``x * y`` as the tie-break. Shape ``(...)``."""
     c = np.asarray(coords, dtype=np.float64)
     m = np.asarray(mask, dtype=bool)
+    cx = np.where(m, c[..., 0], 0.0)
+    cy = np.where(m, c[..., 1], 0.0)
     w = JOINT_WEIGHTS * m
     total = np.maximum(_mirror_sum(w), 1e-12)
-    first = _mirror_sum(w * c[..., 0]) / total
-    second = _mirror_sum(w * c[..., 0] * c[..., 1]) / total
+    first = _mirror_sum(w * cx) / total
+    second = _mirror_sum(w * cx * cy) / total
     return np.where(np.abs(first) > _HANDEDNESS_EPS, first, second)
 
 

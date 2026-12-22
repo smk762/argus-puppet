@@ -158,7 +158,9 @@ class Settings:
 
     def model_path(self, name: str) -> Path:
         """Where pinned model *name*'s file lives (whether or not it is there yet)."""
-        return self.model_dir / registry.get(name).filename
+        from argus_cortex.fs import safe_join  # noqa: PLC0415
+
+        return safe_join(self.model_dir, registry.get(name).filename, label="model filename")
 
     @classmethod
     def from_env(cls) -> Settings:

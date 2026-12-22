@@ -343,6 +343,44 @@ def _trunc_div(a: int, b: int) -> int:
     return a // b if a >= 0 else -(-a // b)
 
 
+def _clip_segments(p0: np.ndarray, p1: np.ndarray, w: int, h: int) -> tuple[np.ndarray, np.ndarray]:
+    """Clip integer segments ``(p0[i], p1[i])`` to ``[0, w - 1] x [0, h - 1]`` using Liang-Barsky so far-off-canvas
+    edges never allocate arrays proportional to their unclipped length."""
+    x0, y0 = p0[:, 0].astype(np.float64), p0[:, 1].astype(np.float64)
+    x1, y1 = p1[:, 0].astype(np.float64), p1[:, 1].astype(np.float64)
+    dx, dy = x1 - x0, y1 - y0
+    t0 = np.zeros(len(p0), dtype=np.float64)
+    t1 = np.ones(len(p0), dtype=np.float64)
+    ok = np.ones(len(p0), dtype=bool)
+    for p, q in ((-dx, x0), (dx, (w - 1) - x0), (-dy, y0), (dy, (h - 1) - y0)):
+        parallel = p == 0
+        ok &= ~(parallel & (q < 0))
+        nz = ~parallel
+        r = np.zeros_like(q)
+        r[nz] = q[nz] / p[nz]
+        t0 = np.where(nz & (p < 0), np.maximum(t0, r), t0)
+        t1 = np.where(nz & (p > 0), np.minimum(t1, r), t1)
+    ok &= t0 <= t1
+    if not ok.any():
+        empty = np.empty((0, 2), dtype=np.int64)
+        return empty, empty
+    p0_ok, p1_ok = p0[ok], p1[ok]
+    t0_ok, t1_ok = t0[ok], t1[ok]
+    dx_ok, dy_ok = dx[ok], dy[ok]
+    x0_ok, y0_ok = x0[ok], y0[ok]
+    c0 = np.where(
+        (t0_ok == 0)[:, None],
+        p0_ok,
+        np.stack([np.rint(x0_ok + t0_ok * dx_ok), np.rint(y0_ok + t0_ok * dy_ok)], axis=1).astype(np.int64),
+    )
+    c1 = np.where(
+        (t1_ok == 1)[:, None],
+        p1_ok,
+        np.stack([np.rint(x0_ok + t1_ok * dx_ok), np.rint(y0_ok + t1_ok * dy_ok)], axis=1).astype(np.int64),
+    )
+    return c0, c1
+
+
 def _fill_convex_polygon(canvas: np.ndarray, pts: np.ndarray, color: tuple[int, int, int]) -> None:
     """``cv2.fillConvexPoly(canvas, pts, color)`` (8-connected, no sub-pixel shift), reproduced: the outline as 1 px
     lines, then OpenCV's scanline fill (two edge walkers from the top vertex, 16-bit fixed-point x stepping, spans
@@ -352,14 +390,17 @@ def _fill_convex_polygon(canvas: np.ndarray, pts: np.ndarray, color: tuple[int, 
     n = len(pts)
     if n == 0:  # nothing to draw, as OpenCV draws nothing
         return
-    # Outline: edge i runs from vertex i - 1 to vertex i. Only edges whose box touches the canvas are walked.
+    # Outline: edge i runs from vertex i - 1 to vertex i. Only edges whose box touches the canvas are walked,
+    # and they are clipped to the canvas before walking so far-off-canvas endpoints stay bounded.
     p0, p1 = np.roll(pts, 1, axis=0), pts
     lo, hi = np.minimum(p0, p1), np.maximum(p0, p1)
     near = (hi[:, 0] >= 0) & (lo[:, 0] < w) & (hi[:, 1] >= 0) & (lo[:, 1] < h)
     if near.any():
-        xs, ys = _line_pixels(p0[near], p1[near])
-        on = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
-        canvas[ys[on], xs[on]] = color
+        cp0, cp1 = _clip_segments(p0[near], p1[near], w, h)
+        if len(cp0):
+            xs, ys = _line_pixels(cp0, cp1)
+            on = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+            canvas[ys[on], xs[on]] = color
     vx, vy = pts[:, 0].tolist(), pts[:, 1].tolist()
     ymin, ymax = min(vy), max(vy)
     if n < 3 or max(vx) < 0 or ymax < 0 or min(vx) >= w or ymin >= h:
@@ -404,19 +445,33 @@ def _fill_convex_polygon(canvas: np.ndarray, pts: np.ndarray, color: tuple[int, 
             break
     if not runs:
         return
-    r = np.array(runs, dtype=np.int64)
-    count = r[:, 1] - r[:, 0]
-    run = np.repeat(np.arange(len(r)), count)
-    step = np.arange(int(count.sum())) - np.repeat(np.cumsum(count) - count, count)
-    xa = r[run, 2] + step * r[run, 3]
-    xb = r[run, 4] + step * r[run, 5]
-    x_lo = (np.minimum(xa, xb) + _XY_HALF) >> _XY_SHIFT  # spans rounded half up, as OpenCV's
-    x_hi = (np.maximum(xa, xb) + _XY_HALF) >> _XY_SHIFT
+    if all(abs(v) < (1 << 45) for row in runs for v in row[2:]):
+        r = np.array(runs, dtype=np.int64)
+        count = r[:, 1] - r[:, 0]
+        run = np.repeat(np.arange(len(r)), count)
+        step = np.arange(int(count.sum())) - np.repeat(np.cumsum(count) - count, count)
+        xa = r[run, 2] + step * r[run, 3]
+        xb = r[run, 4] + step * r[run, 5]
+        x_lo = (np.minimum(xa, xb) + _XY_HALF) >> _XY_SHIFT  # spans rounded half up, as OpenCV's
+        x_hi = (np.maximum(xa, xb) + _XY_HALF) >> _XY_SHIFT
+        row_start, row_end = int(r[0, 0]), int(r[-1, 1])
+    else:
+        lo_list: list[int] = []
+        hi_list: list[int] = []
+        for r0, nxt, x0, dx0, x1, dx1 in runs:
+            for s in range(nxt - r0):
+                a = x0 + s * dx0
+                b = x1 + s * dx1
+                lo_list.append(max(-1, min(w, (min(a, b) + _XY_HALF) >> _XY_SHIFT)))
+                hi_list.append(max(-1, min(w, (max(a, b) + _XY_HALF) >> _XY_SHIFT)))
+        x_lo = np.array(lo_list, dtype=np.int64)
+        x_hi = np.array(hi_list, dtype=np.int64)
+        row_start, row_end = runs[0][0], runs[-1][1]
     c0, c1 = max(int(x_lo.min()), 0), min(int(x_hi.max()), w - 1)
-    if c1 >= c0:  # the runs cover consecutive rows from r[0, 0]
+    if c1 >= c0:  # the runs cover consecutive rows from row_start
         cols = np.arange(c0, c1 + 1)
         mask = (cols >= x_lo[:, None]) & (cols <= x_hi[:, None])
-        canvas[int(r[0, 0]) : int(r[-1, 1]), c0 : c1 + 1][mask] = color
+        canvas[row_start:row_end, c0 : c1 + 1][mask] = color
 
 
 def _fill_ellipse(
