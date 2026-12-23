@@ -411,7 +411,6 @@ def test_a_broker_refusal_is_503_without_retry_after(settings, fake, cuda, monke
 
     monkeypatch.setenv("ARGUS_GPU_BROKER_TOKEN", "s3cret-token")
     broker = BrokerCoordinator(
-        # https: cortex 0.20 does not send a broker token over plain http, so the mock would never be called.
         "https://iris.invalid:8120",
         tenant=gpu.TENANT,
         token="s3cret-token",

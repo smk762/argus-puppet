@@ -51,11 +51,13 @@ def js_divergence(p: Mapping[str, int] | Sequence[float], q: Mapping[str, int] |
     """Jensen-Shannon divergence, base 2, between two histograms (in [0, 1]).
 
     Mappings are aligned on the union of their keys. 0 for identical distributions, 1 for disjoint supports. When
-    one histogram is empty the divergence is 1 (nothing in common) unless both are, which gives 0.
+    one histogram is empty the divergence is 1 (nothing in common) unless both are, which gives 0. A mapping and a
+    sequence cannot be aligned: that raises ``TypeError``.
     """
-    if isinstance(p, Mapping) or isinstance(q, Mapping):
-        pm = dict(p) if isinstance(p, Mapping) else {}
-        qm = dict(q) if isinstance(q, Mapping) else {}
+    if isinstance(p, Mapping) != isinstance(q, Mapping):
+        raise TypeError("histograms must both be mappings or both be sequences")
+    if isinstance(p, Mapping) and isinstance(q, Mapping):
+        pm, qm = dict(p), dict(q)
         keys = sorted(set(pm) | set(qm))
         pa = np.array([pm.get(k, 0) for k in keys], dtype=np.float64)
         qa = np.array([qm.get(k, 0) for k in keys], dtype=np.float64)

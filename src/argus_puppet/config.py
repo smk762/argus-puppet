@@ -168,6 +168,8 @@ class Settings:
             read_only = env_flag("ARGUS_PUPPET_READ_ONLY")
         except ImportError:
             read_only = _env("READ_ONLY").lower() in ("1", "true", "yes", "on")
+        except ValueError:  # set to neither an on nor an off value: never start writable on a typo
+            raise ConfigError(f"ARGUS_PUPPET_READ_ONLY {_env('READ_ONLY')!r}: use 1 (read-only) or 0") from None
         model_dir = _env("MODEL_DIR")
         data_root = _env("DATA_ROOT")
         return cls(

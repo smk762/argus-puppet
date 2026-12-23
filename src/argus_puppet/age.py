@@ -75,7 +75,8 @@ def min_age_from_payload(payload: object) -> float | None:
     if payload.get("source", "mivolo") != "mivolo":
         raise AgeUnavailable(f"the age check's source was {payload.get('source')!r}, not mivolo")
     check = payload.get("people_check")
-    if check in _PEOPLE_CHECK_FAILED:
+    # Anything but a string is "did not run" below (and a list or an object cannot be looked up in a set).
+    if isinstance(check, str) and check in _PEOPLE_CHECK_FAILED:
         raise AgeUnavailable(f"the body check failed ({check}): {payload.get('people_error') or ''}".rstrip(": "))
     if check != "ok":
         raise AgeUnavailable(f"the body check did not run (people_check {check!r})")

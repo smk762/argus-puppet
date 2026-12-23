@@ -350,6 +350,8 @@ def _fill_convex_polygon(canvas: np.ndarray, pts: np.ndarray, color: tuple[int, 
     leave the canvas before walking them, which can move a pixel on the canvas border."""
     h, w = canvas.shape[:2]
     n = len(pts)
+    if n == 0:  # nothing to draw, as OpenCV draws nothing
+        return
     # Outline: edge i runs from vertex i - 1 to vertex i. Only edges whose box touches the canvas are walked.
     p0, p1 = np.roll(pts, 1, axis=0), pts
     lo, hi = np.minimum(p0, p1), np.maximum(p0, p1)

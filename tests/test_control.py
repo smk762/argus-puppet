@@ -140,3 +140,21 @@ def test_the_route_writes_nothing(settings, fake, tmp_path) -> None:
     root.mkdir()
     reply = client(settings, fake, data_root=root).post("/control?name=a.png", content=draw_image(), headers=PNG)
     assert reply.status_code == 200 and list(root.rglob("*")) == []
+
+
+def test_control_options_turn_a_model_level_error_into_a_400(monkeypatch) -> None:
+    """A model-level validator's error has no field (an empty ``loc``): still a 400, never an IndexError -> 500."""
+    import pydantic
+    from fastapi import HTTPException
+
+    from argus_puppet.server import app as app_mod
+
+    class Checked(RenderOptions):
+        @pydantic.model_validator(mode="after")
+        def _refuse(self):
+            raise ValueError("width and height disagree")
+
+    monkeypatch.setattr(app_mod, "RenderOptions", Checked)
+    with pytest.raises(HTTPException) as raised:
+        app_mod.control_options(None, 64, 64, None, False, None, None)
+    assert raised.value.status_code == 400 and raised.value.detail.startswith("options: ")

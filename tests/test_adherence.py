@@ -259,13 +259,15 @@ def test_cli_adherence_names_a_mirror_image_and_exits_one(tmp_path) -> None:
 
 
 def test_cli_adherence_poses_an_image_in_memory_and_writes_nothing(monkeypatch, tmp_path) -> None:
-    fake = FakeEstimator()
+    fake = FakeEstimator(people=result("standing", make("standing")).people)  # a whole figure: comparable
     monkeypatch.setattr(estimator_mod, "get_estimator", lambda settings, **kw: fake)
     image = tmp_path / "out.png"
     image.write_bytes(draw_image())
     before = sorted(p.name for p in tmp_path.iterdir())
     reply = runner.invoke(app, ["adherence", str(image), str(image), "--device", "cpu"])
-    assert fake.calls == 2 and "target" in reply.output  # both sides were posed
+    assert reply.exit_code == 0, reply.output
+    assert reply.exception is None
+    assert fake.calls == 2 and "adheres: 1 of 1" in reply.output  # both sides were posed and compared
     assert sorted(p.name for p in tmp_path.iterdir()) == before  # no sidecar was left behind
 
 

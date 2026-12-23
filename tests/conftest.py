@@ -16,12 +16,21 @@ from typing import Any
 import numpy as np
 import pytest
 from argus_cortex.gpu import GpuLease
+from hypothesis import settings as _hyp
 from PIL import Image, ImageDraw
 
 from argus_puppet import registry
 from argus_puppet.config import Settings
 from argus_puppet.models import EstimatorProvenance, PersonPose
 from argus_puppet.skeleton import NUM_KEYPOINTS
+
+# Property tests (hypothesis): CI runs a fixed set of examples, so a red run is the same run on a re-try and a
+# green one doesn't hide a flake behind luck; a local run explores new ones. HYPOTHESIS_PROFILE=deep hunts
+# (thousands of examples per test) when the pose maths or an input parser changes.
+_hyp.register_profile("ci", derandomize=True, deadline=None, print_blob=True, database=None)
+_hyp.register_profile("dev", deadline=None)
+_hyp.register_profile("deep", deadline=None, max_examples=3000)
+_hyp.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 
 @pytest.fixture(autouse=True)
@@ -100,13 +109,27 @@ class FakeEstimator:
 
 
 @dataclass
+class _CountingLease(GpuLease):
+    """A lease that asks for the GPU back once it has been checked ``yield_after`` times (never when ``None``)."""
+
+    yield_after: int | None = None
+    checks: int = 0
+
+    def should_yield(self) -> bool:
+        self.checks += 1
+        if self.yield_after is not None and self.checks >= self.yield_after:
+            self._yield.set()
+        return super().should_yield()
+
+
+@dataclass
 class RecordingCoordinator:
     """A GPU coordinator recording every lease it grants (and every release); can ask for the GPU back."""
 
     name: str = "recording"
     leases: list[dict[str, Any]] = field(default_factory=list)
     released: int = 0
-    yield_after: int | None = None  # ask the first lease to yield once this many images were checked
+    yield_after: int | None = None  # the first lease asks to yield at its yield_after-th should_yield() check
     error: Exception | None = None
     handles: list[GpuLease] = field(default_factory=list)
 
@@ -115,9 +138,7 @@ class RecordingCoordinator:
         if self.error is not None:
             raise self.error
         self.leases.append(kwargs)
-        handle = GpuLease()
-        if self.yield_after is not None and len(self.leases) == 1:
-            handle._yield.set()
+        handle = _CountingLease(yield_after=self.yield_after) if len(self.leases) == 1 else GpuLease()
         self.handles.append(handle)
         try:
             yield handle

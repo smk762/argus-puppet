@@ -562,6 +562,11 @@ def render(
     if not items:
         raise fail(f"nothing to render under {source} (no images or sidecars)")
     single_file = len(items) == 1 and out.suffix.lower() == ".png"
+    if single_file:  # never draw over the photo or the sidecar being rendered
+        path, sidecar = items[0]
+        sources = (path, sidecar, sidecars.image_for_sidecar(sidecar) if sidecar is not None else None)
+        if any(p is not None and out.resolve() == p.resolve() for p in sources):
+            raise fail(f"{out} is the source being rendered: choose another --out")
     if not single_file:
         out.mkdir(parents=True, exist_ok=True)
         if source.is_dir() and out.resolve() == source.resolve():

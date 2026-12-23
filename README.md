@@ -31,7 +31,7 @@ write guards, GPU leases) comes from argus-cortex.
 
 ## Install
 
-Python 3.11 or newer. Pick one ONNX Runtime extra, and add the interfaces you need:
+Python 3.12 or newer. Pick one ONNX Runtime extra, and add the interfaces you need:
 
 ```bash
 pip install "argus-puppet[cpu,cli]"          # library + CLI on the CPU

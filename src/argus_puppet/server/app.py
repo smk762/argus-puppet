@@ -53,7 +53,7 @@ import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from argus_cortex.fs import PathRefused, is_within, safe_basename, safe_join
 from argus_cortex.gpu import GpuCoordinator, free_vram_mb
@@ -213,7 +213,8 @@ def control_options(
         return RenderOptions(**given)
     except ValidationError as exc:
         first = exc.errors(include_url=False, include_input=False, include_context=False)[0]
-        raise HTTPException(400, f"{first['loc'][0]}: {first['msg']}") from None
+        field = first["loc"][0] if first["loc"] else "options"  # a model-level check has no field
+        raise HTTPException(400, f"{field}: {first['msg']}") from None
 
 
 def people_of(settings: Settings, pose: PoseResult | BarePose, label: str) -> None:
@@ -343,10 +344,7 @@ def health(state: AppState) -> Health:
 # ── JSON bodies and pose sets ────────────────────────────────────────────────────────────────────────────────────
 
 
-M = TypeVar("M", bound=BaseModel)
-
-
-async def read_json(
+async def read_json[M: BaseModel](
     request: Request,
     model: type[M],
     cap: int,

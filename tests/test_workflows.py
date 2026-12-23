@@ -54,7 +54,7 @@ def test_workflow_pythons_satisfy_requires_python(workflow: Path) -> None:
 
 
 def test_ci_and_release_test_the_minimum_python() -> None:
-    """argus-ci's default matrix is 3.11 + 3.12, so ci.yml must pass its own; release must match it."""
+    """ci.yml passes its own matrix rather than lean on argus-ci's default; release must match it."""
     minimum = str(_requires_python()).removeprefix(">=")
     for name in ("ci.yml", "release.yml"):
         versions = _python_versions(yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text()))
