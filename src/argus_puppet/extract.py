@@ -268,8 +268,11 @@ def pose_folder(
         raise FileNotFoundError(f"{root} does not exist")
     plans = _plan(root, list_images(root, recursive=recursive), overwrite=overwrite, fence=fence)
     todo = sum(p.skip is None for p in plans)
-    if todo == 0:
+    total = min(todo, max_images) if max_images is not None else todo
+    if total <= 0:
         for plan in plans:
+            if plan.skip is None:
+                plan.skip = SKIP_LIMIT
             yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
         return
     run = 0
@@ -285,7 +288,7 @@ def pose_folder(
                 held.checkpoint()
             run += 1
             yield _pose_one(plan, settings=settings, estimator=est, base=root if root.is_dir() else root.parent)
-            gpu.report_progress(held.handle, run, min(todo, max_images or todo))
+            gpu.report_progress(held.handle, run, total)
 
 
 def _pose_one(plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estimator, base: Path) -> ImageOutcome:

@@ -262,6 +262,14 @@ def test_no_lease_when_there_is_nothing_to_do(settings, fake, folder, cuda) -> N
     assert rec.leases == []
 
 
+def test_max_images_zero_takes_no_lease_and_skips_with_limit(settings, fake, folder, cuda) -> None:
+    rec = RecordingCoordinator()
+    outcomes = list(extract.pose_folder(folder, settings=settings, estimator=fake, coordinator=rec, max_images=0))
+    assert [o.reason for o in outcomes] == ["max_images", "max_images"]
+    assert fake.calls == 0
+    assert rec.leases == []
+
+
 def test_max_images_caps_the_estimator_runs(settings, fake, folder) -> None:
     summary = extract.scan(folder, recursive=True, settings=settings, estimator=fake, max_images=2)
     assert summary.written == 2 and summary.skipped == {"max_images": 1} and summary.truncated
