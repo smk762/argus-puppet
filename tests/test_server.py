@@ -272,11 +272,21 @@ def test_scan_without_a_data_root_is_refused(settings, fake) -> None:
     assert reply.status_code == 409 and "ARGUS_PUPPET_DATA_ROOT" in reply.json()["detail"]
 
 
-@pytest.mark.parametrize("path", ["../outside", "/etc", "set/../../outside", "a\\b", ""])
-def test_scan_refuses_paths_outside_the_root(settings, fake, data_root, path) -> None:
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        # The wire refuses a leading slash or a '..' segment before the server fence.
+        ("../outside", 422),
+        ("/etc", 422),
+        ("set/../../outside", 422),
+        ("a\\b", 400),
+        ("", 400),
+    ],
+)
+def test_scan_refuses_paths_outside_the_root(settings, fake, data_root, path, status) -> None:
     (data_root.parent / "outside").mkdir(exist_ok=True)
     reply = _scan_client(settings, data_root, fake).post("/pose/scan", json={"path": path})
-    assert reply.status_code == 400
+    assert reply.status_code == status
     assert fake.calls == 0
 
 
