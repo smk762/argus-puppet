@@ -211,7 +211,12 @@ def test_a_flipped_image_embeds_as_the_mirror_vector(xy: np.ndarray, scores: np.
     assert np.array_equal(f.mask, want.mask)
     assert f.scale_px == pytest.approx(v.scale_px, rel=1e-9)
     np.testing.assert_allclose(f.coords, want.coords, atol=1e-6 * (1 + 2048 / v.scale_px))
-    assert pose_distance(v, f) == pytest.approx(0.0, abs=1e-3) or math.isnan(pose_distance(v, v))
+    self_d = pose_distance(v, v)
+    flip_d = pose_distance(v, f)
+    if math.isnan(self_d):
+        assert math.isnan(flip_d)
+    else:
+        assert flip_d == pytest.approx(0.0, abs=1e-3)
 
 
 # ── distances ────────────────────────────────────────────────────────────────────────────────────────────────────

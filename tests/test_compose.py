@@ -32,11 +32,19 @@ def test_both_services_carry_the_discovery_labels() -> None:
         assert any(str(p).endswith(f":{labels[PORT_LABEL]}") for p in service["ports"]), name
 
 
+def _volume_target(entry: object) -> str:
+    """Return the container target path of a short-form string or long-form dict compose volume entry."""
+    if isinstance(entry, dict):
+        return str(entry.get("target", ""))
+    parts = str(entry).split(":")
+    return parts[1] if len(parts) >= 2 else parts[0]
+
+
 def test_both_services_mount_the_suite_directory_and_join_its_group() -> None:
     # The directory, not the file (cortex ADR-0009): a file bind-mount owned by the host user is unreadable by uid
     # 10001, and the file is root:argus 640, read through the argus group (gid 8120).
     services = yaml.safe_load(COMPOSE.read_text())["services"]
     for name, service in services.items():
         assert "/etc/argus:/etc/argus:ro" in service["volumes"], name
-        assert not any(str(v).endswith("suite.env:ro") for v in service["volumes"]), name
+        assert not any(_volume_target(v).rstrip("/").endswith("/suite.env") for v in service["volumes"]), name
         assert "8120" in [str(g) for g in service["group_add"]], name
