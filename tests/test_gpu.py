@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import pytest
@@ -176,3 +177,26 @@ def test_an_unreachable_broker_falls_back_rather_than_refusing(cuda) -> None:
     with gpu.lease("cuda", priority="interactive", coordinator=(coord := _broker(503))) as handle:
         assert handle.via == "fallback"
     assert gpu.last_via(coord) == "fallback"
+
+
+def test_folder_lease_checkpoint_clears_handle_when_retake_fails(monkeypatch) -> None:
+    calls = 0
+
+    class YieldingLease:
+        def should_yield(self) -> bool:
+            return True
+
+    @contextlib.contextmanager
+    def flaky_lease(device, **kw):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("retake failed")
+        yield YieldingLease()
+
+    monkeypatch.setattr(gpu, "lease", flaky_lease)
+    with gpu.folder_lease("cuda") as held:
+        assert held.handle is not None
+        with pytest.raises(RuntimeError, match="retake failed"):
+            held.checkpoint()
+        assert held.handle is None

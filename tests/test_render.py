@@ -371,6 +371,29 @@ def test_empty_result_is_a_black_canvas() -> None:
     assert img.shape == (48, 64, 3) and not img.any()
 
 
+def test_fill_convex_polygon_clips_huge_edges_and_avoids_int64_overflow(monkeypatch) -> None:
+    from argus_puppet import render as render_mod
+
+    canvas = np.zeros((32, 32, 3), dtype=np.uint8)
+    seen_lengths: list[int] = []
+    real_line_pixels = render_mod._line_pixels
+
+    def spy_line_pixels(p0: np.ndarray, p1: np.ndarray):
+        seen_lengths.extend(np.abs(p1 - p0).max(axis=1).tolist())
+        return real_line_pixels(p0, p1)
+
+    monkeypatch.setattr(render_mod, "_line_pixels", spy_line_pixels)
+    pts = np.array([[-1_000_000_000, 10], [1_000_000_000, 10], [0, 20]], dtype=np.int64)
+    render_mod._fill_convex_polygon(canvas, pts, (255, 0, 0))
+    assert canvas[10, 16].tolist() == [255, 0, 0]
+    assert max(seen_lengths) <= 32
+
+    huge = np.array([[-(10**14), 10], [10**14, 10], [0, 20]], dtype=np.int64)
+    canvas2 = np.zeros((32, 32, 3), dtype=np.uint8)
+    render_mod._fill_convex_polygon(canvas2, huge, (0, 255, 0))
+    assert canvas2[10, 16].tolist() == [0, 255, 0]
+
+
 # ── sizing ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 

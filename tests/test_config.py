@@ -128,3 +128,16 @@ def test_a_bad_own_age_url_is_refused_even_with_a_good_suite_one(monkeypatch) ->
     monkeypatch.setenv("ARGUS_PUPPET_AGE_URL", "not a url")
     with pytest.raises(ConfigError, match="ARGUS_PUPPET_AGE_URL"):
         Settings.from_env()
+
+
+def test_model_path_refuses_escape(tmp_path, monkeypatch) -> None:
+    import dataclasses
+
+    from argus_cortex.fs import PathRefused
+
+    from argus_puppet import registry
+
+    bad = dataclasses.replace(registry.MODELS[registry.DEFAULT_POSE], filename="../escape.onnx")
+    monkeypatch.setitem(registry.MODELS, registry.DEFAULT_POSE, bad)
+    with pytest.raises(PathRefused):
+        Settings(model_dir=tmp_path / "models").model_path(registry.DEFAULT_POSE)

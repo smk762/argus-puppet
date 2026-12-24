@@ -72,7 +72,7 @@ def min_age_from_payload(payload: object) -> float | None:
     A body without one whose ``face_index`` is not a valid index fails closed."""
     if not isinstance(payload, dict) or not isinstance(payload.get("faces"), list):
         raise AgeUnavailable("the age check returned no faces list")
-    if payload.get("source", "mivolo") != "mivolo":
+    if payload.get("source") != "mivolo":
         raise AgeUnavailable(f"the age check's source was {payload.get('source')!r}, not mivolo")
     check = payload.get("people_check")
     # Anything but a string is "did not run" below (and a list or an object cannot be looked up in a set).

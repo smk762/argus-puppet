@@ -277,3 +277,11 @@ def test_coverage_divergence_is_the_mean_over_the_three_kinds() -> None:
     b = coverage([PoseLabels(stance="lying", arms="up", facing="front")] * 4)
     assert coverage_divergence(a, a) == 0.0
     assert coverage_divergence(a, b) == pytest.approx(1 / 3)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_js_divergence_refuses_non_finite_inputs(bad: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        js_divergence([bad, 1.0], [1.0, 1.0])
+    with pytest.raises(ValueError, match="finite"):
+        js_divergence([1.0, 1.0], [bad, 1.0])

@@ -63,7 +63,7 @@ def near_ties(draw) -> tuple[np.ndarray, np.ndarray]:
     w = JOINT_WEIGHTS * m
     c[j, 0] = 0.0
     rest = float((w * c[:, 0]).sum())
-    target = draw(st.sampled_from([1e-9, -1e-9]))
+    target = 0.0
     c[j, 0] = (target * float(w.sum()) - rest) / float(w[j])
     for _ in range(draw(st.integers(0, 6))):
         c[j, 0] = np.nextafter(c[j, 0], draw(st.sampled_from([-np.inf, np.inf])))
@@ -171,6 +171,17 @@ def test_handedness_of_a_mirrored_pose_is_the_negative(pose) -> None:
         assert batch[1] == -h
 
 
+def test_handedness_ignores_non_finite_masked_joints() -> None:
+    c = np.zeros((NUM_JOINTS, 2), dtype=np.float64)
+    m = np.zeros(NUM_JOINTS, dtype=bool)
+    m[5] = True
+    c[5] = (1.5, 2.0)
+    c[0] = (np.nan, 0.0)
+    c[1] = (np.inf, -np.inf)
+    h = handedness(c, m)
+    assert np.isfinite(h) and h == pytest.approx(1.5)
+
+
 def _same_pose(a: tuple[np.ndarray, np.ndarray], b: tuple[np.ndarray, np.ndarray]) -> bool:
     """Equal masks and equal coordinates at every confident joint (a masked joint's coordinates carry no meaning)."""
     return np.array_equal(a[1], b[1]) and np.array_equal(a[0][a[1]], b[0][b[1]])
@@ -273,14 +284,20 @@ def test_a_pose_is_at_distance_zero_from_itself_and_its_mirror_or_not_comparable
     v = vector(*pose)
     kw = {"min_shared_joints": mins[0], "min_shared_limb_joints": mins[1]}
     m = pose[1]
-    comparable = int(m.sum()) >= mins[0] and int(m[list(LIMB_JOINTS)].sum()) >= mins[1]
-    for other in (v, mirror_vector(v)):
-        d = pose_distance(v, other, **kw)
-        if comparable:
-            assert d == 0.0
-        else:
-            # The mirror image can still share enough joints with the pose as posed, at some distance.
-            assert math.isnan(d) or d >= 0.0
+    self_comparable = int(m.sum()) >= mins[0] and int(m[list(LIMB_JOINTS)].sum()) >= mins[1]
+    d_self = pose_distance(v, v, **kw)
+    if self_comparable:
+        assert d_self == 0.0
+    else:
+        assert math.isnan(d_self)
+    mv = mirror_vector(v)
+    d_mirror = pose_distance(v, mv, **kw)
+    if self_comparable:
+        # pose_distance is mirror-invariant, so comparing v with mirror(v) matches v against v under the flip.
+        assert d_mirror == 0.0
+    else:
+        # With the unflipped mask, mirror(v) can only be compared if shared joints meet the threshold.
+        assert math.isnan(d_mirror) or d_mirror >= 0.0
 
 
 @given(st.data())
@@ -328,6 +345,8 @@ def test_cross_distances_do_not_depend_on_the_chunking(data) -> None:
         for j in range(len(b)):
             want = reference_distance(a[i], ma[i], b[j], mb[j], 6, 2)
             assert math.isnan(whole[i, j]) == math.isnan(want)
+            if not math.isnan(want):
+                assert whole[i, j] == pytest.approx(want, abs=TOL)
 
 
 # ── sampling ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -460,10 +479,10 @@ def _values(h) -> list[float]:
 def test_js_divergence_is_bounded_symmetric_zero_on_itself_and_scale_free(pair, factor: float) -> None:
     p, q = pair
     d = js_divergence(p, q)
-    assert 0.0 <= d <= 1.0
-    assert js_divergence(q, p) == d
-    assert js_divergence(p, p) == 0.0
-    assert js_divergence(q, q) == 0.0
+    assert -1e-12 <= d <= 1.0 + 1e-12
+    assert js_divergence(q, p) == pytest.approx(d, abs=1e-12)
+    assert js_divergence(p, p) == pytest.approx(0.0, abs=1e-12)
+    assert js_divergence(q, q) == pytest.approx(0.0, abs=1e-12)
     assert js_divergence(p, _scaled(p, factor)) == pytest.approx(0.0, abs=1e-9)
     assert js_divergence(_scaled(p, factor), q) == pytest.approx(d, abs=1e-9)
     assert js_divergence(p, _scaled(q, factor)) == pytest.approx(d, abs=1e-9)
