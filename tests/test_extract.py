@@ -80,7 +80,7 @@ def test_every_wide_mode_is_read_on_the_16_bit_scale(mode) -> None:
     assert np.asarray(extract.to_rgb(img))[0, :, 0].tolist() == [0, 4, 156, 255]
 
 
-def test_bad_and_oversized_images(settings, fake, tmp_path) -> None:
+def test_bad_and_oversized_images(settings, fake) -> None:
     with pytest.raises(BadInput):
         extract.pose_image(b"not an image", settings=settings, estimator=fake)
     import dataclasses
@@ -276,15 +276,6 @@ def test_max_images_caps_the_estimator_runs(settings, fake, folder) -> None:
     assert fake.calls == 2
 
 
-def test_a_symlink_out_of_the_fence_is_skipped(settings, fake, tmp_path) -> None:
-    outside = _write(tmp_path / "outside" / "secret.png", draw_image())
-    root = tmp_path / "fenced"
-    _write(root / "ok.png", draw_image())
-    os.symlink(outside, root / "link.png")
-    summary = extract.scan(root, settings=settings, estimator=fake, fence=root)
-    assert {o.image: o.reason for o in summary.outcomes} == {"link.png": "outside_root", "ok.png": None}
-
-
 def test_a_fenced_out_image_claims_no_sidecar_from_its_in_fence_sibling(settings, fake, tmp_path) -> None:
     """``a.jpg`` (a symlink out of the fence) sorts before ``a.png``: it is never posed, so ``a.png`` gets the sidecar."""
     outside = _write(tmp_path / "outside" / "secret.png", draw_image())
@@ -352,8 +343,6 @@ def test_sidecars_carry_labels_and_a_1_0_sidecar_is_kept_unless_overwrite(settin
     summary = extract.scan(root, settings=settings, estimator=_labelled_fake())
     assert summary.skipped == {"exists": 1} and summary.written == 1
     assert (root / "a.pose.json").read_text(encoding="utf-8") == old_text  # not rewritten just to add labels
-    kept = PoseResult.model_validate_json(old_text)
-    assert kept.puppet_version == "1.0" and all(p.labels is None for p in kept.people)
     fresh = json.loads((root / "b.pose.json").read_text(encoding="utf-8"))
     assert all(set(p["labels"]) == {"stance", "arms", "facing"} for p in fresh["people"])
 

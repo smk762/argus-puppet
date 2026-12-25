@@ -64,10 +64,6 @@ def test_finds_the_planted_near_duplicate() -> None:
 
 
 def test_a_mirrored_copy_is_still_a_copy() -> None:
-    ref = reference_set(np.random.default_rng(1))
-    target = [r for r in ref if r.image == "train/005.png"][0].primary_person.keypoints_array()
-    cmp = compare_pose_sets([result("o.png", target)], ref)
-    assert cmp.matches[0].distance == 0.0
     flipped = make(NAMES[5], mirror=True, scale=60.0)
     cmp2 = compare_pose_sets([result("o.png", flipped)], [result("t.png", make(NAMES[5]))])
     assert cmp2.matches[0].distance == pytest.approx(0.0, abs=1e-5) and cmp2.matches[0].close
@@ -136,6 +132,7 @@ def test_a_close_full_frame_wins_over_a_nearer_partial_one() -> None:
 def test_baseline_is_leave_one_out_and_null_without_two_reference_poses() -> None:
     ref = reference_set(np.random.default_rng(2), 20)
     same = compare_pose_sets(ref, ref)
+    assert same.coverage_divergence == 0.0
     assert same.close_share == 1.0 and all(m.nearest == m.image and m.distance == 0.0 for m in same.matches)
     assert same.baseline_close_share is not None and same.baseline_close_share < 1.0  # never against itself
     assert same.close_excess == pytest.approx(1.0 - same.baseline_close_share)
@@ -201,11 +198,6 @@ def test_empty_reference() -> None:
     assert cmp.close_share == 0.0 and cmp.reference_count == 0 and cmp.baseline_close_share is None
     assert (cmp.output_count, cmp.matched_count) == (1, 0)
     assert cmp.coverage_divergence == 1.0  # one side has poses, the other has none
-
-
-def test_identical_sets_have_zero_coverage_divergence() -> None:
-    ref = reference_set(np.random.default_rng(2), 20)
-    assert compare_pose_sets(ref, ref).coverage_divergence == 0.0
 
 
 def test_threshold_is_respected_and_recorded() -> None:

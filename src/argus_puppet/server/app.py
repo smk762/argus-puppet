@@ -61,7 +61,9 @@ from argus_cortex.limits import BadInput, TooLarge, read_body, read_upload
 from argus_cortex.server import WriteGuard, constant_refuse, cross_site_refuse
 from argus_cortex.service import install_health
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
 from argus_puppet import __version__, adherence, compare, extract, gpu, metrics, registry, render, runtime, sidecars
@@ -148,9 +150,9 @@ class AppState:
         return estimator_mod.get_estimator(self.settings)
 
 
-def install_guards(app: FastAPI, settings: Settings) -> Callable[..., str | None]:
+def install_guards(app: FastAPI, settings: Settings) -> None:
     """The write guards and CORS. A request meets CORS (outermost), then the read-only guard, then the origin guard:
-    Starlette puts the last middleware added outermost. Returns the origin predicate."""
+    Starlette puts the last middleware added outermost."""
     wildcard = "*" in settings.cors_origins
     named = [o for o in settings.cors_origins if o != "*"]
     origin_refusal = cross_site_refuse(named, settings.trusted_hosts)
@@ -165,7 +167,6 @@ def install_guards(app: FastAPI, settings: Settings) -> Callable[..., str | None
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    return origin_refusal
 
 
 def parse_face_hint(raw: str | None) -> tuple[float, float, float, float] | None:
@@ -455,7 +456,8 @@ def load_set(settings: Settings, source: PoseSetSource, label: str) -> list[Pose
     target = fence_set_path(settings, source.path, label=f"{label}.path")
     root = settings.data_root
     assert root is not None  # fence_set_path refused otherwise
-    found = [p for p in sidecars.find_sidecars(target, recursive=source.recursive) if is_within(root, p)]
+    resolved_root = root.resolve()
+    found = [p for p in sidecars.find_sidecars(target, recursive=source.recursive) if is_within(resolved_root, p)]
     if len(found) > settings.max_set_results:
         raise _too_many(len(found), settings)
     out = []
@@ -463,7 +465,9 @@ def load_set(settings: Settings, source: PoseSetSource, label: str) -> list[Pose
         try:
             out.append(sidecars.load_sidecar(path))
         except sidecars.SidecarError:
-            raise HTTPException(422, f"{path.relative_to(root).as_posix()} is not a valid pose sidecar") from None
+            raise HTTPException(
+                422, f"{path.relative_to(resolved_root).as_posix()} is not a valid pose sidecar"
+            ) from None
     return out
 
 
@@ -513,6 +517,12 @@ def create_app(
     app.state.puppet = state
     install_guards(app, settings)
 
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Never echo the submitted query/path value back in 422 responses (matches read_json's include_input=False).
+        errors = [{k: v for k, v in err.items() if k != "input"} for err in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
+
     async def puppet_health() -> dict[str, Any]:
         # Off the event loop: it may hash the model files once. `version` and `read_only` are the contract's own
         # fields (same values), so they are not repeated here.
@@ -530,14 +540,11 @@ def create_app(
         extra=puppet_health,
     )
 
-    @app.post("/pose", response_model=PoseResult)
-    async def post_pose(
+    async def _run_image_upload(
         request: Request,
-        name: str | None = Query(None, description="The image's name in the result (a file name, no path)."),
-        face: str | None = Query(None, description="Primary-face hint 'x,y,w,h' in pixels: picks the primary."),
-    ) -> PoseResult:
-        """Pose one image, from memory. Raw image bytes or a multipart file; nothing is written."""
-        face_hint = parse_face_hint(face)
+        name: str | None,
+        worker: Callable[[bytes, str, gpu.PriorityClass], Any],
+    ) -> Any:
         try:
             priority = gpu.parse_priority(request.headers.get(gpu.PRIORITY_HEADER))
         except ValueError as exc:
@@ -548,22 +555,37 @@ def create_app(
                 raise HTTPException(400, "no image: the body is empty")
             image_name = _name(name, filename)
             try:
-                return await asyncio.to_thread(
-                    extract.pose_image,
-                    data,
-                    name=image_name,
-                    settings=settings,
-                    estimator=state.fixed_estimator,
-                    face_hint=face_hint,
-                    priority=priority,
-                    coordinator=state.coordinator,
-                )
+                return await asyncio.to_thread(worker, data, image_name, priority)
+            except extract.NobodyFound as exc:
+                raise HTTPException(422, str(exc)) from None
             except TooLarge as exc:
                 raise HTTPException(413, str(exc)) from None
             except BadInput as exc:
                 raise HTTPException(415 if "not an image" in str(exc) else 400, str(exc)) from None
             except Exception as exc:  # noqa: BLE001 - model_errors maps what it knows and re-raises the rest
                 raise model_errors(exc) from None
+
+    @app.post("/pose", response_model=PoseResult)
+    async def post_pose(
+        request: Request,
+        name: str | None = Query(None, description="The image's name in the result (a file name, no path)."),
+        face: str | None = Query(None, description="Primary-face hint 'x,y,w,h' in pixels: picks the primary."),
+    ) -> PoseResult:
+        """Pose one image, from memory. Raw image bytes or a multipart file; nothing is written."""
+        face_hint = parse_face_hint(face)
+        return await _run_image_upload(
+            request,
+            name,
+            lambda data, image_name, priority: extract.pose_image(
+                data,
+                name=image_name,
+                settings=settings,
+                estimator=state.fixed_estimator,
+                face_hint=face_hint,
+                priority=priority,
+                coordinator=state.coordinator,
+            ),
+        )
 
     @app.post("/control", response_class=Response, responses={200: {"content": {"image/png": {}}}})
     async def post_control(
@@ -589,36 +611,21 @@ def create_app(
             raise HTTPException(
                 413, f"a {options.width}x{options.height} canvas is over the cap of {settings.max_pixels} pixels"
             )
-        try:
-            priority = gpu.parse_priority(request.headers.get(gpu.PRIORITY_HEADER))
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from None
-        async with state.admit.slot():
-            data, filename = await read_image(request, settings.max_upload_bytes, timeout=settings.body_timeout_s)
-            if not data:
-                raise HTTPException(400, "no image: the body is empty")
-            image_name = _name(name, filename)
-            try:
-                png, result = await asyncio.to_thread(
-                    extract.control_image,
-                    data,
-                    options,
-                    max_pixels=settings.max_pixels,
-                    name=image_name,
-                    settings=settings,
-                    estimator=state.fixed_estimator,
-                    face_hint=face_hint,
-                    priority=priority,
-                    coordinator=state.coordinator,
-                )
-            except extract.NobodyFound as exc:
-                raise HTTPException(422, str(exc)) from None
-            except TooLarge as exc:
-                raise HTTPException(413, str(exc)) from None
-            except BadInput as exc:
-                raise HTTPException(415 if "not an image" in str(exc) else 400, str(exc)) from None
-            except Exception as exc:  # noqa: BLE001 - model_errors maps what it knows and re-raises the rest
-                raise model_errors(exc) from None
+        png, result = await _run_image_upload(
+            request,
+            name,
+            lambda data, image_name, priority: extract.control_image(
+                data,
+                options,
+                max_pixels=settings.max_pixels,
+                name=image_name,
+                settings=settings,
+                estimator=state.fixed_estimator,
+                face_hint=face_hint,
+                priority=priority,
+                coordinator=state.coordinator,
+            ),
+        )
         drawn = 1 if options.primary_only else len(result.people)
         return Response(content=png, media_type="image/png", headers={PEOPLE_HEADER: str(drawn)})
 

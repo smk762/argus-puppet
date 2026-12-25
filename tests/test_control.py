@@ -106,14 +106,20 @@ def test_the_route_refuses_an_image_with_nobody_in_it(settings) -> None:
         ("min_score=7", 400, "min_score:"),
         ("face=1,2,3", 400, "face must be x,y,w,h"),
         ("name=..", 400, "name"),
-        ("width=0", 422, ""),
-        ("height=9000", 422, ""),
+        ("width=0", 422, "greater than or equal to 1"),
+        ("height=9000", 422, "less than or equal to 8192"),
+        ("width=notanint", 422, "valid integer"),
     ],
 )
 def test_the_route_refuses_bad_options_without_echoing_them(settings, fake, query, status, detail) -> None:
     reply = client(settings, fake).post(f"/control?{query}", content=draw_image(), headers=PNG)
-    assert reply.status_code == status and detail in str(reply.json()["detail"])
-    assert "bogus-fit" not in reply.text and "thick" not in reply.text
+    body = reply.json()["detail"]
+    assert reply.status_code == status and detail in str(body)
+    value = query.split("=", 1)[1]
+    if status == 422:
+        assert isinstance(body, list) and body and all("input" not in e for e in body)
+    if len(value) > 1:
+        assert value not in reply.text
     assert fake.calls == 0  # refused before anything was posed
 
 

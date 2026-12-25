@@ -158,7 +158,7 @@ def extract_member(archive: bytes, member: str, expected_bytes: int) -> bytes:
 def status(settings: Settings, names: Iterable[str] | None = None, *, verify: bool = True) -> list[ModelStatus]:
     """Each pinned model's file status (*verify* hashes the files that are present)."""
     out = []
-    for name in names or registry.names():
+    for name in registry.names() if names is None else names:
         m = registry.get(name)
         path = settings.model_path(name)
         present = path.is_file()

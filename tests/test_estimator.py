@@ -211,7 +211,9 @@ def test_estimate_keypoints_batches_every_person_and_nans_unscored_points() -> N
 
 
 def _fake_sessions(monkeypatch, n_people: int, in_hw=(64, 64), pose_hw=(64, 48)):
-    cells = {i: (1.0, 0.9 - 0.01 * i) for i in range(0, 8 * n_people, 8)}  # spread out: NMS keeps them all
+    cols, rows = in_hw[1] // 8, in_hw[0] // 8
+    corners = (0, cols - 1, (rows - 1) * cols, rows * cols - 1)
+    cells = {corners[i]: (1.0, 0.9 - 0.01 * i) for i in range(n_people)}  # far corners: NMS keeps them all
     det = FakeSession("images", [1, 3, *in_hw], lambda x: [_yolox_head(in_hw, cells)[None]])
     pose = FakeSession("input", ["batch", 3, *pose_hw], _simcc_at(np.full((64, 2), 10.0), pose_hw[1], pose_hw[0]))
     loaded = []

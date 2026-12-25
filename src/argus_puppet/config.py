@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -46,8 +47,8 @@ class ConfigError(ValueError):
     """A setting that cannot be used."""
 
 
-def _env(name: str, default: str = "") -> str:
-    return os.environ.get(f"ARGUS_PUPPET_{name}", default).strip()
+def _env(name: str) -> str:
+    return os.environ.get(f"ARGUS_PUPPET_{name}", "").strip()
 
 
 def _age_url() -> str:
@@ -63,24 +64,22 @@ def _age_url() -> str:
         raise ConfigError(str(exc)) from None
 
 
-def _int(name: str, default: int | None) -> int | None:
+def _parse_num[T](name: str, default: T, cast: Callable[[str], T], kind: str) -> T:
     raw = _env(name)
     if not raw:
         return default
     try:
-        return int(raw)
+        return cast(raw)
     except ValueError as exc:
-        raise ConfigError(f"ARGUS_PUPPET_{name} {raw!r} is not a whole number") from exc
+        raise ConfigError(f"ARGUS_PUPPET_{name} {raw!r} is not {kind}") from exc
+
+
+def _int(name: str, default: int | None) -> int | None:
+    return _parse_num(name, default, int, "a whole number")
 
 
 def _float(name: str, default: float) -> float:
-    raw = _env(name)
-    if not raw:
-        return default
-    try:
-        return float(raw)
-    except ValueError as exc:
-        raise ConfigError(f"ARGUS_PUPPET_{name} {raw!r} is not a number") from exc
+    return _parse_num(name, default, float, "a number")
 
 
 def _list(name: str) -> tuple[str, ...]:
@@ -153,8 +152,12 @@ class Settings:
             raise ConfigError(f"ARGUS_PUPPET_MAX_JSON_BYTES {self.max_json_bytes}: must be at least 1024")
         if not 0.0 < self.body_timeout_s <= 3600.0:
             raise ConfigError(f"ARGUS_PUPPET_BODY_TIMEOUT_S {self.body_timeout_s}: must be above 0 and at most 3600")
-        if self.age_url and not self.age_url.lower().startswith(("http://", "https://")):
-            raise ConfigError(f"ARGUS_PUPPET_AGE_URL {self.age_url!r}: must be an http(s) URL")
+        if self.age_url:
+            from urllib.parse import urlsplit  # noqa: PLC0415
+
+            parts = urlsplit(self.age_url.strip())
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                raise ConfigError("ARGUS_PUPPET_AGE_URL must be an http(s) URL with a host")
 
     def model_path(self, name: str) -> Path:
         """Where pinned model *name*'s file lives (whether or not it is there yet)."""
@@ -165,13 +168,26 @@ class Settings:
     @classmethod
     def from_env(cls) -> Settings:
         try:
-            from argus_cortex.server import env_flag  # noqa: PLC0415 - needs the [server] extra's starlette
-
+            try:
+                from argus_cortex.settings import env_flag  # noqa: PLC0415
+            except ImportError:
+                from argus_cortex.server import env_flag  # noqa: PLC0415 - needs the [server] extra's starlette
             read_only = env_flag("ARGUS_PUPPET_READ_ONLY")
         except ImportError:
-            read_only = _env("READ_ONLY").lower() in ("1", "true", "yes", "on")
+            from argus_cortex import settings as cortex_settings  # noqa: PLC0415
+
+            raw_ro = cortex_settings.get("ARGUS_PUPPET_READ_ONLY", "").lower()
+            if raw_ro in ("1", "true", "yes", "on"):
+                read_only = True
+            elif raw_ro in ("0", "false", "no", "off", ""):
+                read_only = False
+            else:
+                raise ConfigError(f"ARGUS_PUPPET_READ_ONLY {raw_ro!r}: use 1 (read-only) or 0") from None
         except ValueError:  # set to neither an on nor an off value: never start writable on a typo
-            raise ConfigError(f"ARGUS_PUPPET_READ_ONLY {_env('READ_ONLY')!r}: use 1 (read-only) or 0") from None
+            from argus_cortex import settings as cortex_settings  # noqa: PLC0415
+
+            raw = cortex_settings.get("ARGUS_PUPPET_READ_ONLY", "")
+            raise ConfigError(f"ARGUS_PUPPET_READ_ONLY {raw!r}: use 1 (read-only) or 0") from None
         model_dir = _env("MODEL_DIR")
         data_root = _env("DATA_ROOT")
         return cls(

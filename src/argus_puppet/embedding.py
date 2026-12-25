@@ -265,11 +265,6 @@ class PoseVector:
     mask: np.ndarray
     scale_px: float
 
-    @property
-    def joints(self) -> int:
-        """Number of confident joints."""
-        return int(self.mask.sum())
-
 
 def embed(
     keypoints: np.ndarray,
@@ -564,17 +559,16 @@ def nearest_neighbours(
         if exclude_self:
             d[rows, rows + i] = np.nan
         dd = np.where(np.isfinite(d), d, np.inf)
-        k = np.argmin(dd, axis=1)
-        found = np.isfinite(dd[rows, k])
-        out.index[j] = np.where(found, k, -1)
-        out.distance[j] = np.where(found, d[rows, k], np.nan)
-        out.shared[j] = np.where(found, np.rint(core[rows, k]), 0)
-        dd[core < min_core_joints - 0.5] = np.inf
-        k = np.argmin(dd, axis=1)
-        found = np.isfinite(dd[rows, k])
-        out.full_index[j] = np.where(found, k, -1)
-        out.full_distance[j] = np.where(found, d[rows, k], np.nan)
-        out.full_shared[j] = np.where(found, np.rint(core[rows, k]), 0)
+        for idx_arr, dist_arr, sh_arr in (
+            (out.index, out.distance, out.shared),
+            (out.full_index, out.full_distance, out.full_shared),
+        ):
+            k = np.argmin(dd, axis=1)
+            found = np.isfinite(dd[rows, k])
+            idx_arr[j] = np.where(found, k, -1)
+            dist_arr[j] = np.where(found, d[rows, k], np.nan)
+            sh_arr[j] = np.where(found, np.rint(core[rows, k]), 0)
+            dd[core < min_core_joints - 0.5] = np.inf
     return out
 
 
@@ -697,6 +691,4 @@ def pairwise_distances(
         out[i:stop, stop:] = block[:, k:]
         out[stop:, i:stop] = block[:, k:].T
         i = stop
-    # A pose shares all its joints with itself: the diagonal is 0 even for a pose too sparse to compare.
-    np.fill_diagonal(out, 0.0)
     return out

@@ -55,15 +55,6 @@ class ModelUnavailable(RuntimeError):
         self.hint = hint
 
 
-def onnxruntime_available() -> bool:
-    """Whether onnxruntime can be imported."""
-    try:
-        import onnxruntime  # noqa: F401, PLC0415
-    except ImportError:
-        return False
-    return True
-
-
 def _ort() -> Any:
     try:
         import onnxruntime as ort  # noqa: PLC0415 - optional extra
@@ -213,15 +204,11 @@ def effective_device(device: str) -> str:
     return "cuda" if requires_cuda(device) or cuda_problem() is None else "cpu"
 
 
-def cuda_options(gpu_mem_limit_mb: int | None) -> dict[str, str]:
-    """The CUDA provider options every session is built with: a capped arena that grows only as asked."""
-    mb = gpu_mem_limit_mb or DEFAULT_GPU_MEM_LIMIT_MB
-    return {"arena_extend_strategy": "kSameAsRequested", "gpu_mem_limit": str(mb * 1024 * 1024)}
-
-
 def session_providers(names: Sequence[str], gpu_mem_limit_mb: int | None) -> list[str | tuple[str, dict[str, str]]]:
-    """*names* as onnxruntime takes them, CUDA with its options."""
-    return [(n, cuda_options(gpu_mem_limit_mb)) if n == CUDA else n for n in names]
+    """*names* as onnxruntime takes them, CUDA with its capped arena options."""
+    mb = gpu_mem_limit_mb or DEFAULT_GPU_MEM_LIMIT_MB
+    opts = {"arena_extend_strategy": "kSameAsRequested", "gpu_mem_limit": str(mb * 1024 * 1024)}
+    return [(n, opts) if n == CUDA else n for n in names]
 
 
 # ── verification ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -269,10 +256,16 @@ def check_model(settings: Settings, name: str) -> Path:
     path = settings.model_path(name)
     if not path.is_file():
         raise ModelUnavailable(f"Model {name} not found at {path}.")
-    size = path.stat().st_size
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ModelUnavailable(f"Model {name} at {path} could not be read: {exc.strerror or exc}.") from exc
     if size != pinned.bytes:
         raise ModelUnavailable(f"Model {name} at {path} is {size} bytes, not the pinned {pinned.bytes}.")
-    digest = file_sha256(path)
+    try:
+        digest = file_sha256(path)
+    except OSError as exc:
+        raise ModelUnavailable(f"Model {name} at {path} could not be read: {exc.strerror or exc}.") from exc
     if digest != pinned.sha256:
         raise ModelUnavailable(f"Model {name} at {path} does not match its pinned SHA-256 (got {digest[:12]}...).")
     return path

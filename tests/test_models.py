@@ -8,7 +8,6 @@ import pytest
 from argus_cortex.wire import VersionError
 from pydantic import ValidationError
 
-from argus_puppet import registry
 from argus_puppet.models import (
     MAX_PEOPLE,
     PUPPET_VERSION,
@@ -38,15 +37,9 @@ SHA = "ab" * 32
 
 
 def provenance() -> EstimatorProvenance:
-    return EstimatorProvenance(
-        name="topdown",
-        detector=registry.model_ref(registry.DEFAULT_DETECTOR),
-        pose=registry.model_ref(registry.DEFAULT_POSE),
-        provider="CPUExecutionProvider",
-        package_version="0.1.0",
-        det_threshold=0.3,
-        nms_iou=0.45,
-    )
+    from conftest import provenance as _make_provenance
+
+    return _make_provenance(name="topdown", provider="CPUExecutionProvider", package_version="0.1.0")
 
 
 def keypoints(score: float = 0.9) -> np.ndarray:

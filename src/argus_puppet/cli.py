@@ -8,8 +8,11 @@ command.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
+import math
+from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, get_args
 
@@ -114,17 +117,11 @@ def pose(
     as_json: bool = Option(False, "--json", help="Print the run summary as JSON"),
 ) -> None:
     """Write a <stem>.pose.json sidecar beside each image: every person's 133 whole-body keypoints."""
-    from argus_puppet import extract, gpu, runtime
+    from argus_puppet import extract
 
     settings = load_settings(device=device.lower() if device else None, pose_model=pose_model, detector_model=detector)
-    try:
+    with _gpu_errors():
         summary = extract.scan(target, settings=settings, recursive=recursive, overwrite=overwrite)
-    except runtime.ModelUnavailable as exc:
-        raise fail(str(exc)) from None
-    except gpu.LEASE_ERRORS as exc:
-        raise fail(f"no GPU lease: {exc}") from None
-    except gpu.OPERATOR_ERRORS as exc:
-        raise fail(gpu.operator_message(exc)) from None
     if as_json:
         typer.echo(summary.model_dump_json(indent=2))
     else:
@@ -168,24 +165,35 @@ def _extract_settings(device: str | None) -> Settings:
     return load_settings(device=device.lower() if device else None)
 
 
-def _run_extraction(folder: Path, *, recursive: bool, settings: Settings) -> None:
-    """Pose the images under *folder* that have no sidecar yet (``argus-puppet pose`` without ``--overwrite``)."""
-    from argus_puppet import extract, gpu, runtime
+@contextlib.contextmanager
+def _gpu_errors() -> Iterator[None]:
+    """Map model-availability and GPU-lease errors to clean CLI failures."""
+    from argus_puppet import gpu, runtime
 
     try:
-        summary = extract.scan(folder, settings=settings, recursive=recursive, overwrite=False)
-    except runtime.ModelUnavailable as exc:
-        raise fail(str(exc)) from None
-    except gpu.LEASE_ERRORS as exc:
-        raise fail(f"no GPU lease: {exc}") from None
+        yield
     except gpu.OPERATOR_ERRORS as exc:
         raise fail(gpu.operator_message(exc)) from None
+    except gpu.LEASE_ERRORS as exc:
+        raise fail(f"no GPU lease: {exc}") from None
+    except runtime.ModelUnavailable as exc:
+        raise fail(str(exc)) from None
+
+
+def _run_extraction(folder: Path, *, recursive: bool, settings: Settings) -> None:
+    """Pose the images under *folder* that have no sidecar yet (``argus-puppet pose`` without ``--overwrite``)."""
+    from argus_puppet import extract
+
+    with _gpu_errors():
+        summary = extract.scan(folder, settings=settings, recursive=recursive, overwrite=False)
     failed = sum(summary.failed.values())
     typer.echo(f"extracted: {summary.written} sidecar(s) written, {failed} image(s) failed", err=True)
 
 
-def _load_set(folder: Path, *, recursive: bool, run_extract: bool, device: str | None) -> list[PoseResult]:
-    """The pose results of a folder's sidecars, optionally extracting the images that lack one first."""
+def _load_set_with_paths(
+    folder: Path, *, recursive: bool, run_extract: bool, device: str | None
+) -> list[tuple[Path, PoseResult]]:
+    """``(sidecar_path, PoseResult)`` pairs for a folder, optionally extracting missing sidecars first."""
     from argus_puppet import sidecars
 
     if not folder.is_dir():
@@ -193,12 +201,17 @@ def _load_set(folder: Path, *, recursive: bool, run_extract: bool, device: str |
     if run_extract:
         _run_extraction(folder, recursive=recursive, settings=_extract_settings(device))
     try:
-        results = sidecars.load_sidecars(folder, recursive=recursive)
+        pairs = sidecars.load_sidecars_with_paths(folder, recursive=recursive)
     except sidecars.SidecarError as exc:
         raise fail(f"invalid sidecar: {exc}") from None
-    if not results:
+    if not pairs:
         raise fail(f"no *.pose.json sidecars under {folder}: run `argus-puppet pose` first, or pass --extract")
-    return results
+    return pairs
+
+
+def _load_set(folder: Path, *, recursive: bool, run_extract: bool, device: str | None) -> list[PoseResult]:
+    """The pose results of a folder's sidecars, optionally extracting the images that lack one first."""
+    return [r for _, r in _load_set_with_paths(folder, recursive=recursive, run_extract=run_extract, device=device)]
 
 
 def _params(
@@ -349,8 +362,8 @@ def compare(
     far the pose mix drifted."""
     from argus_puppet.compare import DEFAULT_CLOSE_THRESHOLD, compare_pose_sets
 
-    if threshold is not None and threshold < 0:
-        raise fail("--threshold must be >= 0")
+    if threshold is not None and not (math.isfinite(threshold) and threshold >= 0):
+        raise fail("--threshold must be a finite number >= 0")
     params = _params(min_joint_score, min_usable_joints, None, min_shared_joints)
     out_set = _load_set(outputs, recursive=recursive, run_extract=run_extract, device=device)
     ref_set = _load_set(reference, recursive=recursive, run_extract=run_extract, device=device)
@@ -413,21 +426,16 @@ CONTROL_SUFFIX = ".openpose.png"
 
 def _one_pose(source: Path, device: str | None) -> PoseResult:
     """The pose of one source: a ``.pose.json`` sidecar read back, or an image posed in memory."""
-    from argus_puppet import extract, gpu, runtime, sidecars
+    from argus_puppet import extract, sidecars
     from argus_puppet.models import SIDECAR_SUFFIX
 
-    try:
-        if source.name.endswith(SIDECAR_SUFFIX):
-            return sidecars.load_sidecar(source)
-        return extract.pose_image(source, settings=_extract_settings(device))
-    except gpu.OPERATOR_ERRORS as exc:
-        raise fail(gpu.operator_message(exc)) from None
-    except gpu.LEASE_ERRORS as exc:
-        raise fail(f"no GPU lease: {exc}") from None
-    except runtime.ModelUnavailable as exc:
-        raise fail(str(exc)) from None
-    except (sidecars.SidecarError, ValueError, OSError) as exc:
-        raise fail(f"cannot read a pose from {source}: {exc}") from None
+    with _gpu_errors():
+        try:
+            if source.name.endswith(SIDECAR_SUFFIX):
+                return sidecars.load_sidecar(source)
+            return extract.pose_image(source, settings=_extract_settings(device))
+        except (sidecars.SidecarError, ValueError, OSError) as exc:
+            raise fail(f"cannot read a pose from {source}: {exc}") from None
 
 
 @app.command()
@@ -450,8 +458,8 @@ def adherence(
     from argus_puppet.adherence import pose_adherence
     from argus_puppet.models import DEFAULT_ADHERENCE_THRESHOLD
 
-    if threshold is not None and threshold < 0:
-        raise fail("--threshold must be >= 0")
+    if threshold is not None and not (math.isfinite(threshold) and threshold >= 0):
+        raise fail("--threshold must be a finite number >= 0")
     params = _params(min_joint_score, min_usable_joints, None, min_shared_joints)
     result = pose_adherence(
         _one_pose(target, device),
@@ -507,12 +515,6 @@ def _render_sources(source: Path, *, recursive: bool) -> list[tuple[Path, Path |
     return sorted(found + orphans, key=lambda t: t[0].as_posix())
 
 
-def _stem(path: Path) -> str:
-    from argus_puppet.models import SIDECAR_SUFFIX
-
-    return path.name[: -len(SIDECAR_SUFFIX)] if path.name.endswith(SIDECAR_SUFFIX) else path.stem
-
-
 @app.command()
 def render(
     source: Path = Argument(..., help="A <stem>.pose.json sidecar, an image, or a folder of either", exists=True),
@@ -538,7 +540,7 @@ def render(
     <stem>.openpose.png."""
     from pydantic import ValidationError
 
-    from argus_puppet import extract, gpu, runtime, sidecars
+    from argus_puppet import extract, sidecars
     from argus_puppet.models import RenderOptions
     from argus_puppet.render import render_png
 
@@ -584,7 +586,7 @@ def render(
         collisions: list[tuple[Path, Path]] = []
         for path, _ in items:
             rel = path.parent.relative_to(base) if path.is_relative_to(base) else Path()
-            target = out / rel / (_stem(path) + CONTROL_SUFFIX)
+            target = out / rel / (sidecars.sidecar_stem(path) + CONTROL_SUFFIX)
             if target in seen_targets:
                 collisions.append((path, target))
             else:
@@ -596,32 +598,27 @@ def render(
     settings = None
     written = failed = 0
     for path, sidecar in items:
-        try:
-            if sidecar is not None:
-                pose = sidecars.load_sidecar(sidecar)
-            else:
-                settings = settings or _extract_settings(device)
-                pose = extract.pose_image(path, name=path.relative_to(base).as_posix(), settings=settings)
-                if write_sidecar:
-                    from argus_puppet.models import sidecar_path
+        with _gpu_errors():
+            try:
+                if sidecar is not None:
+                    pose = sidecars.load_sidecar(sidecar)
+                else:
+                    settings = settings or _extract_settings(device)
+                    pose = extract.pose_image(path, name=path.relative_to(base).as_posix(), settings=settings)
+                    if write_sidecar:
+                        from argus_puppet.models import sidecar_path
 
-                    extract.write_sidecar(pose, sidecar_path(path))
-            png = render_png(pose, options)
-        except gpu.OPERATOR_ERRORS as exc:
-            raise fail(gpu.operator_message(exc)) from None
-        except gpu.LEASE_ERRORS as exc:
-            raise fail(f"no GPU lease: {exc}") from None
-        except runtime.ModelUnavailable as exc:
-            raise fail(str(exc)) from None
-        except (sidecars.SidecarError, ValueError, OSError) as exc:
-            typer.echo(f"failed {path}: {exc}", err=True)
-            failed += 1
-            continue
+                        extract.write_sidecar(pose, sidecar_path(path))
+                png = render_png(pose, options)
+            except (sidecars.SidecarError, ValueError, OSError) as exc:
+                typer.echo(f"failed {path}: {exc}", err=True)
+                failed += 1
+                continue
         if single_file:
             target = out
         else:
             rel = path.parent.relative_to(base) if path.is_relative_to(base) else Path()
-            target = out / rel / (_stem(path) + CONTROL_SUFFIX)
+            target = out / rel / (sidecars.sidecar_stem(path) + CONTROL_SUFFIX)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(png)
@@ -698,16 +695,7 @@ def library_build(
                 "URL, e.g. http://localhost:8101)"
             )
         estimator = HttpAgeEstimator(settings.age_url)
-    if not folder.is_dir():
-        raise fail(f"{folder} is not a folder")
-    if run_extract:
-        _run_extraction(folder, recursive=recursive, settings=_extract_settings(device))
-    try:
-        pairs = sidecars.load_sidecars_with_paths(folder, recursive=recursive)
-    except sidecars.SidecarError as exc:
-        raise fail(f"invalid sidecar: {exc}") from None
-    if not pairs:
-        raise fail(f"no *.pose.json sidecars under {folder}: run `argus-puppet pose` first, or pass --extract")
+    pairs = _load_set_with_paths(folder, recursive=recursive, run_extract=run_extract, device=device)
     if age_check:
         image_of = {id(r): sidecars.image_for_sidecar(p) for p, r in pairs}
 
@@ -819,9 +807,14 @@ def library_sample(
     )
     paths: list[str] = []
     if render_dir is not None and picked:
+        from pydantic import ValidationError
+
         canvas = _size(size)
+        try:
+            options = RenderOptions(hands=hands, face=face, stroke_scale=_stroke(stroke_scale))  # type: ignore[arg-type]
+        except ValidationError as exc:
+            raise fail(f"invalid render options: {exc.errors()[0]['msg']}") from None
         render_dir.mkdir(parents=True, exist_ok=True)
-        options = RenderOptions(hands=hands, face=face, stroke_scale=_stroke(stroke_scale))  # type: ignore[arg-type]
         for i, (entry, img) in enumerate(zip(picked, render_entries(picked, canvas, options), strict=True)):
             target = render_dir / f"{i:02d}_{entry.id}.png"
             img.save(target, format="PNG")

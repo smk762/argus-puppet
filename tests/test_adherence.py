@@ -255,7 +255,9 @@ def test_cli_adherence_names_a_mirror_image_and_exits_one(tmp_path) -> None:
     assert reply.exit_code == 1 and "does not adhere" in reply.output and "(mirrored)" in reply.output
     as_json = runner.invoke(app, ["adherence", target, output, "--json", "--threshold", "9"])
     assert as_json.exit_code == 0 and json.loads(as_json.output)["adheres"] is True
-    assert runner.invoke(app, ["adherence", target, output, "--threshold", "-1"]).exit_code == 1
+    for bad in ("-1", "nan", "inf"):
+        bad_reply = runner.invoke(app, ["adherence", target, output, "--threshold", bad])
+        assert bad_reply.exit_code == 1 and "--threshold" in bad_reply.output
 
 
 def test_cli_adherence_poses_an_image_in_memory_and_writes_nothing(monkeypatch, tmp_path) -> None:

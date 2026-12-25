@@ -100,11 +100,6 @@ def to_rgb(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-def to_rgb_array(image: Image.Image) -> np.ndarray:
-    """``HxWx3`` uint8 RGB of an image that is already EXIF-oriented (:func:`to_rgb`)."""
-    return np.asarray(to_rgb(image))
-
-
 # ── detector ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -252,10 +247,6 @@ class OnnxEstimator:
         self.device = device or settings.device
         self.pose = registry.get(pose_model or settings.pose_model, "pose")
         self.detector = registry.get(detector_model or settings.detector_model, "detector")
-        if self.pose.format != "rtmpose-simcc":
-            raise ValueError(f"pose model {self.pose.name}: unsupported format {self.pose.format}")
-        if self.detector.format != "yolox-raw":
-            raise ValueError(f"detector {self.detector.name}: unsupported format {self.detector.format}")
         self._det_session: Any = None
         self._pose_session: Any = None
         self._lock = threading.Lock()
@@ -268,10 +259,6 @@ class OnnxEstimator:
                 self._pose_session = runtime.load_session(self.settings, self.pose.name, self.device)
             return self._det_session, self._pose_session
 
-    def load(self) -> None:
-        """Load (and verify) both models now rather than on the first image."""
-        self._sessions()
-
     @property
     def provider(self) -> str | None:
         """The execution provider the pose model runs on, once loaded; ``None`` before."""
@@ -281,7 +268,7 @@ class OnnxEstimator:
 
     def estimate(self, image: Image.Image) -> list[PersonPose]:
         det, pose = self._sessions()
-        rgb = to_rgb_array(image)
+        rgb = np.asarray(to_rgb(image))
         boxes = detect_people(
             det,
             rgb,

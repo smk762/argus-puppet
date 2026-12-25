@@ -75,13 +75,18 @@ def person(x: float, y: float, w: float, h: float, score: float = 0.9) -> Person
     return PersonPose.from_array(kp, bbox=(x, y, w, h), det_score=score)
 
 
-def provenance(provider: str = "FakeExecutionProvider") -> EstimatorProvenance:
+def provenance(
+    *,
+    name: str = "fake",
+    provider: str = "FakeExecutionProvider",
+    package_version: str = "0.0.0",
+) -> EstimatorProvenance:
     return EstimatorProvenance(
-        name="fake",
+        name=name,
         detector=registry.model_ref(registry.DEFAULT_DETECTOR),
         pose=registry.model_ref(registry.DEFAULT_POSE),
         provider=provider,
-        package_version="0.0.0",
+        package_version=package_version,
         det_threshold=0.3,
         nms_iou=0.45,
     )
@@ -149,6 +154,27 @@ class RecordingCoordinator:
         raise NotImplementedError
 
 
+def broker_coordinator(status: int, *, token: str = "s3cret-token"):
+    """A real cortex BrokerCoordinator in front of a mock broker answering every call with *status*."""
+    import httpx
+    from argus_cortex.gpu import NullCoordinator
+    from argus_cortex.gpu_broker import BrokerCoordinator
+
+    from argus_puppet import gpu
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, text=f"refused: {request.headers.get('authorization', '')}")
+
+    return BrokerCoordinator(
+        "https://iris.invalid:8120",
+        tenant=gpu.TENANT,
+        token=token,
+        fallback=NullCoordinator(),
+        transport=httpx.MockTransport(handler),
+        timeout_s=1.0,
+    )
+
+
 @dataclass
 class AsgiReply:
     status: int
@@ -170,11 +196,10 @@ def asgi_request(
     the server pulls; this can. With no ``content-length`` header the body arrives as a chunked upload would."""
     it = iter(chunks)
     consumed = 0
-    pending: bytes | None = None
     done = False
 
     async def receive() -> dict[str, Any]:
-        nonlocal consumed, pending, done
+        nonlocal consumed, done
         if done:
             await asyncio.sleep(3600)  # nothing more: the client is waiting for the answer
         while True:

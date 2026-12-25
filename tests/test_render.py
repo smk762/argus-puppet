@@ -33,7 +33,8 @@ def big() -> np.ndarray:
 
 
 def dim(color: tuple[int, int, int]) -> tuple[int, int, int]:
-    return tuple(int(c * LIMB_DIM) for c in color)  # type: ignore[return-value]
+    assert LIMB_DIM == 0.6
+    return tuple(int(c * 0.6) for c in color)  # type: ignore[return-value]
 
 
 def px(img: np.ndarray, x: float, y: float) -> tuple[int, int, int]:
@@ -234,13 +235,6 @@ def test_a_low_score_joint_suppresses_its_limbs_and_dot() -> None:
     assert dim(OPENPOSE_COLORS[2]) not in colours(img) and dim(OPENPOSE_COLORS[3]) not in colours(img)
 
 
-def test_a_low_score_shoulder_drops_the_synthesised_neck() -> None:
-    kp = big()
-    kp[5, 2] = 0.0
-    img = render_array(kp, BODY_ONLY, source_size=SIZE)
-    assert OPENPOSE_COLORS[1] not in colours(img)  # neck dot gone (its score is the lower shoulder's)
-
-
 def test_visibility_follows_the_annotator() -> None:
     # Regression: body joints were drawn at a score of exactly min_score; the annotator needs strictly more for body
     # joints (and both shoulders above it for the neck), while hand and face points at the threshold are drawn.
@@ -307,20 +301,15 @@ def test_the_near_edge_band_is_one_annotator_grid_pixel() -> None:
 # ── people ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _overlap_people() -> tuple[np.ndarray, np.ndarray]:
-    """A's neck -> nose limb (12, blue) crosses B's neck -> right-shoulder limb (0, red) at (50, 50), where neither
-    has a joint dot; A's first face point sits on B's left-hand root at (20, 20)."""
-    a, b = np.zeros((133, 3)), np.zeros((133, 3))
-    a[0], a[5], a[6] = (50, 20, 0.9), (40, 80, 0.9), (60, 80, 0.9)  # A: neck (50, 80), nose (50, 20)
-    b[5], b[6] = (110, 50, 0.9), (10, 50, 0.9)  # B: neck (60, 50), right shoulder (10, 50)
-    a[FACE.start] = (20, 20, 0.9)
-    b[LEFT_HAND.start] = (20, 20, 0.9)
-    return a, b
-
-
 def test_two_people_overlap_in_the_annotator_order() -> None:
     # Regression: people were drawn one after another, so overlap colours depended on the order they were listed.
-    a, b = _overlap_people()
+    # A's neck -> nose limb (12, blue) crosses B's neck -> right-shoulder limb (0, red) at (50, 50);
+    # A's first face point sits on B's left-hand root at (20, 20).
+    a, b = np.zeros((133, 3)), np.zeros((133, 3))
+    a[0], a[5], a[6] = (50, 20, 0.9), (40, 80, 0.9), (60, 80, 0.9)
+    b[5], b[6] = (110, 50, 0.9), (10, 50, 0.9)
+    a[FACE.start] = (20, 20, 0.9)
+    b[LEFT_HAND.start] = (20, 20, 0.9)
     for people in ([a, b], [b, a]):
         img = render_array(people, RenderOptions(stroke_scale=1.0), source_size=(100, 100))
         assert px(img, 50, 50) == dim(OPENPOSE_COLORS[12])  # limb 12 is drawn after limb 0, whoever owns it
@@ -448,7 +437,7 @@ def test_transforms() -> None:
 def test_skeleton_fit_fills_the_canvas_with_a_margin() -> None:
     kp = figure()  # tiny in its frame
     img = render_array(kp, BODY_ONLY, source_size=(1000, 1000), canvas_size=(256, 256), fit="skeleton", margin=0.1)
-    ys, xs = np.nonzero(img.any(axis=-1))
+    ys, _ = np.nonzero(img.any(axis=-1))
     assert ys.min() >= 25 - 5 and ys.max() <= 230 + 5  # joints at the margin, dots overhang by their radius
     assert ys.max() - ys.min() > 190
 
@@ -468,8 +457,6 @@ def test_stroke_scale_thickens_strokes() -> None:
     thin = render_array(kp, BODY_ONLY, source_size=SIZE)
     thick = render_array(kp, BODY_ONLY, source_size=SIZE, stroke_scale=2.0)
     assert np.count_nonzero(thick.any(axis=-1)) > 1.5 * np.count_nonzero(thin.any(axis=-1))
-    auto = render_array(kp, BODY_ONLY, source_size=SIZE, canvas_size=(1024, 2048), stroke_scale="auto")
-    assert auto.shape == (2048, 1024, 3)
     with pytest.raises(ValueError):
         render_array(kp, source_size=SIZE, stroke_scale=0)
 
@@ -530,7 +517,7 @@ def test_options_carry_fit_stroke_margin_and_primary_and_keywords_override_them(
     assert np.array_equal(
         render_array(r, opts, primary_only=False), render_array(r, opts.model_copy(update={"primary_only": False}))
     )
-    ys, xs = np.nonzero(from_options.any(axis=-1))
+    ys, _ = np.nonzero(from_options.any(axis=-1))
     assert ys.min() >= 0.2 * 300 - 9 and ys.max() <= 0.8 * 300 + 9  # inside the 20 % margin, give a stroke
     auto = RenderOptions(width=1024, height=1024, stroke_scale="auto", hands=False, face=False)
     assert np.count_nonzero(render_array(a, auto, source_size=(100, 200)).any(-1)) > np.count_nonzero(

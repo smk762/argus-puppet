@@ -296,8 +296,7 @@ def test_a_pose_is_at_distance_zero_from_itself_and_its_mirror_or_not_comparable
         # pose_distance is mirror-invariant, so comparing v with mirror(v) matches v against v under the flip.
         assert d_mirror == 0.0
     else:
-        # With the unflipped mask, mirror(v) can only be compared if shared joints meet the threshold.
-        assert math.isnan(d_mirror) or d_mirror >= 0.0
+        assert math.isnan(d_mirror)
 
 
 @given(st.data())
@@ -469,10 +468,6 @@ histogram_pairs = st.one_of(
 
 def _scaled(h, factor: float):
     return {k: v * factor for k, v in h.items()} if isinstance(h, dict) else [v * factor for v in h]
-
-
-def _values(h) -> list[float]:
-    return list(h.values()) if isinstance(h, dict) else list(h)
 
 
 @given(pair=histogram_pairs, factor=st.one_of(st.sampled_from([2.0, 0.5, 3.0, 1000.0]), st.floats(1e-3, 1e3)))
