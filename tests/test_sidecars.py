@@ -24,3 +24,16 @@ def test_find_sidecars_skips_hidden_names(tmp_path: Path) -> None:
 
     assert find_sidecars(tmp_path, recursive=True) == [visible, nested]
     assert find_sidecars(tmp_path, recursive=False) == [visible]
+
+
+def test_find_sidecars_skips_symlinked_directories(tmp_path: Path) -> None:
+    root = tmp_path / "set"
+    root.mkdir()
+    visible = root / "a.pose.json"
+    visible.write_text("{}", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "b.pose.json").write_text("{}", encoding="utf-8")
+    (root / "linked").symlink_to(outside)
+
+    assert find_sidecars(root, recursive=True) == [visible]
