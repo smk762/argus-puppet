@@ -357,7 +357,7 @@ def test_render_folder_refuses_same_stem_collision(monkeypatch, tmp_path) -> Non
     result = runner.invoke(app, ["render", str(folder), "--out", str(out)])
     assert result.exit_code == 1 and _exited_cleanly(result), result.output
     assert "collides" in result.output
-    assert (out / "a.openpose.png").is_file()
+    assert not (out / "a.openpose.png").exists()
 
 
 def test_library_build_and_sample(tmp_path) -> None:

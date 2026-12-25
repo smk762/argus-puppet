@@ -6,6 +6,7 @@ So a caller can write ``pose_set_stats(load_sidecars(folder))`` without re-runni
 from __future__ import annotations
 
 import glob
+import os
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -18,12 +19,28 @@ class SidecarError(ValueError):
 
 
 def find_sidecars(folder: Path, *, recursive: bool = True) -> list[Path]:
-    """Every ``*.pose.json`` under *folder* (or directly in it), sorted by path. Symlinked files are skipped."""
+    """Every ``*.pose.json`` under *folder* (or directly in it), sorted by path. Hidden names and symlinks (files and
+    directories) are skipped."""
     root = Path(folder)
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a directory")
-    pattern = f"**/*{SIDECAR_SUFFIX}" if recursive else f"*{SIDECAR_SUFFIX}"
-    return sorted(p for p in root.glob(pattern) if p.is_file() and not p.is_symlink())
+    if not recursive:
+        return sorted(
+            p
+            for p in root.iterdir()
+            if p.name.endswith(SIDECAR_SUFFIX) and not p.name.startswith(".") and p.is_file() and not p.is_symlink()
+        )
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        base = Path(dirpath)
+        for name in filenames:
+            if name.startswith(".") or not name.endswith(SIDECAR_SUFFIX):
+                continue
+            p = base / name
+            if p.is_file() and not p.is_symlink():
+                found.append(p)
+    return sorted(found)
 
 
 def load_sidecar(path: Path) -> PoseResult:
