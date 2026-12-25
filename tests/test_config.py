@@ -10,6 +10,7 @@ from argus_puppet.config import DEFAULT_PORT, ConfigError, Settings
 
 def test_defaults() -> None:
     s = Settings.from_env()
+    assert s == Settings()  # the declared defaults are the dataclass's
     assert s.port == DEFAULT_PORT == 8220
     assert s.model_dir == Path("~/.cache/argus_puppet/models").expanduser()
     assert (s.pose_model, s.detector_model) == (registry.DEFAULT_POSE, registry.DEFAULT_DETECTOR)
@@ -76,6 +77,18 @@ def test_a_mistyped_read_only_flag_is_refused(monkeypatch) -> None:
     monkeypatch.setenv("ARGUS_PUPPET_READ_ONLY", "enabled")
     with pytest.raises(ConfigError, match="ARGUS_PUPPET_READ_ONLY 'enabled': use 1"):
         Settings.from_env()
+
+
+def test_own_settings_are_read_from_the_suite_file_behind_the_environment(tmp_path, monkeypatch) -> None:
+    _suite_file(tmp_path, monkeypatch, "ARGUS_PUPPET_MAX_PEOPLE=7\nARGUS_PUPPET_READ_ONLY=1\n")
+    s = Settings.from_env()
+    assert s.max_people == 7 and s.read_only is True
+    monkeypatch.setenv("ARGUS_PUPPET_MAX_PEOPLE", "")  # blank (compose's ${NAME:-}) is unset
+    assert Settings.from_env().max_people == 7
+    monkeypatch.setenv("ARGUS_PUPPET_MAX_PEOPLE", "9")
+    monkeypatch.setenv("ARGUS_PUPPET_READ_ONLY", "0")
+    s = Settings.from_env()
+    assert s.max_people == 9 and s.read_only is False
 
 
 # ── the age check's URL: puppet's own variable, then the suite's name for curator ────────────────────────────────

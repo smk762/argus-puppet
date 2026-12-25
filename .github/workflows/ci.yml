@@ -23,7 +23,7 @@ jobs:
       python-versions: '["3.12", "3.13"]'
       ruff-version: "0.15.16"
       test-extras: "dev,server,cli,cpu"
-      post-test: "uv run --no-sync argus-puppet schema --check"
+      post-test: "uv run --no-sync argus-puppet schema --check && uv run --no-sync python -m argus_cortex.settings --env-example argus_puppet.declared:SETTINGS --check"
 
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;

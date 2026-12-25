@@ -109,7 +109,11 @@ curl -s -X POST -H 'content-type: image/jpeg' --data-binary @photo.jpg 'http://1
 
 ## Environment variables
 
-All `ARGUS_PUPPET_*` settings are read in `src/argus_puppet/config.py`:
+All `ARGUS_PUPPET_*` settings are declared in `src/argus_puppet/declared.py` and checked in
+`src/argus_puppet/config.py`. [`.env.example`](https://github.com/smk762/argus-puppet/blob/dev/.env.example), generated
+from the declarations, lists them with the suite's shared names. Copy the lines you need into the process environment
+or a `docker run --env-file`. A `.env` beside `compose.yaml` only fills in the variables that file names; add any other
+to the service's `environment:`.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -143,7 +147,9 @@ Values every Argus service on a host shares (`ARGUS_GPU_BROKER_URL`, `ARGUS_GPU_
 can live once in argus-cortex's suite file instead of in each service's `.env`: `~/.config/argus/suite.env` for the
 CLI (`python -m argus_cortex.settings --init` creates it with mode 600; `ARGUS_ENV_FILE` names another, `off`
 disables it), `/etc/argus/suite.env` in a container. Anything set in the service's own environment wins, and a blank
-value counts as unset. Puppet's own `ARGUS_PUPPET_*` settings are read from the environment only.
+value counts as unset. Puppet's own `ARGUS_PUPPET_*` settings are
+read the same way: the environment first, then the suite file. What the image or `compose.yaml` sets, such as
+`ARGUS_PUPPET_MODEL_DIR` and `ARGUS_PUPPET_READ_ONLY` (`0` unless you set it), counts as the environment and wins.
 
 Both compose services mount the host's `/etc/argus` directory read-only and join group 8120:
 
@@ -223,6 +229,7 @@ host, select the coordinator:
 | `ARGUS_GPU_BROKER_FALLBACK` | What to use while the broker cannot be reached: `lease` (default) or `none` |
 | `ARGUS_GPU_LEASE_PATH` | The `lease` coordinator's lock file. Mount one host directory into every GPU service and name the same file in it |
 | `ARGUS_GPU_LEASE_TIMEOUT_S` | How long a `lease` waits |
+| `ARGUS_GPU_LEASE_MAX_HOLD_S` | Seconds the `lease` lock may be held before a warning is logged. Unset: never |
 | `ARGUS_GPU_DEVICE` | Which card NVML probes for free VRAM |
 
 The manifest declares one kind, `pose` (the person detector and the pose model loaded together; about 1600 MB VRAM,

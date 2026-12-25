@@ -22,11 +22,10 @@ import weakref
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from argus_cortex import settings as suite_settings
 from argus_cortex.gpu import GpuCoordinator, GpuLease, GpuLeaseRefused, GpuLeaseTimeout, coordinator_from_env
 from argus_cortex.gpu_wire import PRIORITY_CLASSES, PriorityClass
 
-from argus_puppet import runtime
+from argus_puppet import declared, runtime
 
 TENANT = "argus-puppet"
 KIND = "pose"
@@ -85,7 +84,7 @@ def operator_message(exc: Exception) -> str:
         return str(exc)
     detail = str(exc)
     # Read where cortex's coordinator reads it: the environment, then the suite file (argus_cortex.settings).
-    token = suite_settings.get("ARGUS_GPU_BROKER_TOKEN")
+    token = declared.GPU_BROKER_TOKEN.get()
     if token:
         detail = detail.replace(token, "***")
     return (
