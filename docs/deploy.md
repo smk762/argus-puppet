@@ -204,6 +204,9 @@ The container runs as uid 10001, which must be able to read the images and write
 scan can read the images, but every sidecar write fails. Run with `--user <uid>:<gid>` to match the dataset's owner
 if needed.
 
+Sidecars and pose libraries are written with mode 640: they describe the people in the photos, so other users cannot
+read them. To let another account or container read them, give it the writer's group.
+
 ## GPU sharing (argus-iris)
 
 On a GPU shared with other Argus services, the GPU image takes a lease for each batch of pose work through

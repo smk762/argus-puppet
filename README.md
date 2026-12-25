@@ -58,7 +58,7 @@ Every command below was run against the real CLI on the CPU. `~/datasets/example
 argus-puppet models fetch
 argus-puppet models list                      # present and verified?
 
-# 2. Pose a folder: writes photo.pose.json beside each photo.jpg (existing sidecars are kept; --overwrite redoes them)
+# 2. Pose a folder: writes photo.pose.json beside each photo.jpg (a sidecar is kept while its image is unchanged; --overwrite redoes all)
 argus-puppet pose ~/datasets/example --recursive
 
 # 3. How varied are the poses? (reads the sidecars; --json for the PoseSetStats document)

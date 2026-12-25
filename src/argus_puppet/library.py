@@ -22,7 +22,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +29,7 @@ from typing import Literal
 
 import numpy as np
 import structlog
+from argus_cortex.fs import write_atomic
 from PIL import Image
 
 from argus_puppet.age import ADULT_AGE, AgeEstimator, AgeUnavailable
@@ -45,6 +45,7 @@ from argus_puppet.metrics import (
     shared_estimator,
 )
 from argus_puppet.models import (
+    DERIVED_FILE_MODE,
     Arms,
     Facing,
     PoseLabels,
@@ -347,20 +348,10 @@ def _checked_matrix(d: np.ndarray, n: int) -> np.ndarray:
 
 
 def save_library(library: PoseLibrary, path: str | os.PathLike[str]) -> Path:
-    """Write *library* as JSON (sorted keys, compact) atomically: a temp file beside *path*, then ``os.replace``."""
+    """Write *library* as JSON (sorted keys, compact) atomically, mode :data:`~argus_puppet.models.DERIVED_FILE_MODE`."""
     target = Path(path)
     text = json.dumps(library.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-    try:
-        os.fchmod(fd, 0o644)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text + "\n")
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, target)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_atomic(target, text + "\n", mode=DERIVED_FILE_MODE)
     return target
 
 

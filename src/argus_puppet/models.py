@@ -86,6 +86,9 @@ SCHEMA_PATH = Path("schema/puppet-wire.schema.json")
 # A pose sidecar sits beside its image as ``<stem>.pose.json`` (``<stem>.json`` is another package's sidecar).
 SIDECAR_SUFFIX = ".pose.json"
 
+# Sidecars and pose libraries describe the people in the source photos: owner read/write, group read, nothing for others.
+DERIVED_FILE_MODE = 0o640
+
 
 def sidecar_path(image: Path) -> Path:
     """Where *image*'s pose sidecar goes: ``photo.jpg`` -> ``photo.pose.json`` in the same directory."""
@@ -109,6 +112,7 @@ __all__ = [
     "DEFAULT_MIN_SHARED_JOINTS",
     "DEFAULT_MIN_SHARED_LIMB_JOINTS",
     "DEFAULT_MIN_USABLE_JOINTS",
+    "DERIVED_FILE_MODE",
     "DistanceQuantiles",
     "EstimatorProvenance",
     "Facing",

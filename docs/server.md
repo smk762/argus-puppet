@@ -167,7 +167,7 @@ and one `ImageOutcome` per image. Images are `.jpg`, `.jpeg`, `.png` and `.webp`
 
 | Outcome reason | Status | Why |
 |---|---|---|
-| `exists` | skipped | A sidecar is already there and `overwrite` is false. An older sidecar (a wire 1.0 one, without `labels`) is kept as it is too: pass `overwrite` to re-pose it |
+| `exists` | skipped | A sidecar is already there, `overwrite` is false, and its `image_sha256` still matches the image (a sidecar that cannot be checked is kept too). An older sidecar (a wire 1.0 one, without `labels`) is kept as it is too: pass `overwrite` to re-pose it |
 | `sidecar_collision` | skipped | Two images share a stem (`a.jpg`, `a.png`) and so a sidecar; only the first in sorted order is posed |
 | `max_images` | skipped | The run reached `ARGUS_PUPPET_MAX_SCAN_IMAGES` (default 2000) images; `truncated` is true. Call again to continue: posed images are then skipped as `exists` |
 | `outside_root` | skipped | The image resolves outside the data root (a symlink) |
