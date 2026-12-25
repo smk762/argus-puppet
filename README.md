@@ -195,7 +195,9 @@ Tests never load a model or touch the network. Fixtures and demos use images of 
 - **CI** runs via the shared [`argus-ci`](https://github.com/smk762/argus-ci) reusable workflow: lint, tests,
   `argus-puppet schema --check`, the suite rules, and a docs check (no private addresses or paths in `README.md` and
   `docs/`, and `docs/cli.md` matching the CLI).
-- **Release** publishes to PyPI (OIDC trusted publishing) and the CPU and CUDA images to GHCR on `v*` tags.
+- **Release** publishes to PyPI (OIDC trusted publishing) and the CPU and CUDA images to GHCR on `v*` tags, then
+  creates the GitHub Release from the version's [`CHANGELOG.md`](CHANGELOG.md) section. Rename `[Unreleased]` to
+  `[X.Y.Z] - YYYY-MM-DD` before tagging: a tag without a section gets no GitHub Release.
 - Versioning is derived from git tags via `hatch-vcs`: tag `vX.Y.Z` to cut a release. Never hand-edit a version.
 
 This repo was scaffolded from [`argus-pkg-template`](https://github.com/smk762/argus-pkg-template).
