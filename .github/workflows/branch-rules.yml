@@ -1,0 +1,22 @@
+name: Branch rules
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  branch-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch rules (PRs into dev; main follows dev)
+        run: |
+          base="${{ github.base_ref }}"
+          head="${{ github.head_ref }}"
+          if [ "$base" = "main" ] && [ "$head" != "dev" ]; then
+            echo "::error::Pull requests into main must come from dev (got ${head}). Open this PR against dev instead."
+            exit 1
+          fi
+          echo "OK: ${head} -> ${base}"

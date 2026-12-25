@@ -461,3 +461,14 @@ def test_without_the_age_check_nothing_is_sent(monkeypatch) -> None:
     build = build_library([_aged("a.png", "stand", b"a")])
     assert [e.source_image for e in build.library.entries] == ["a.png"]
     assert build.library.age_checked is False and build.age_checked == 0
+
+
+def test_save_library_sets_world_readable_mode(tmp_path) -> None:
+    import stat
+
+    from argus_puppet.library import save_library
+
+    lib = PoseLibrary(created_from="test", entries=[])
+    path = tmp_path / "lib.json"
+    save_library(lib, path)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644

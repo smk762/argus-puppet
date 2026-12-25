@@ -202,6 +202,11 @@ def test_compare_fences_both_paths(settings, root) -> None:
     assert any(tuple(err["loc"][-2:]) == ("reference", "path") for err in refused.json()["detail"])
     reply = c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "escape"}})
     assert reply.status_code == 400 and "reference.path" in reply.json()["detail"]
+    refused_out = c.post("/compare", json={"outputs": {"path": "../outside"}, "reference": {"path": "set"}})
+    assert refused_out.status_code == 422
+    assert any(tuple(err["loc"][-2:]) == ("outputs", "path") for err in refused_out.json()["detail"])
+    reply_out = c.post("/compare", json={"outputs": {"path": "escape"}, "reference": {"path": "set"}})
+    assert reply_out.status_code == 400 and "outputs.path" in reply_out.json()["detail"]
     assert c.post("/compare", json={"outputs": {"path": "set"}}).status_code == 422
     assert (
         c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "set"}, "threshold": -1}).status_code

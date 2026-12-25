@@ -29,10 +29,13 @@ device truth (1.3, #8) and adherence (1.4, #15). Every reader can't be updated a
 
 ## Decision
 
-Only top-level payloads subclass the versioned base in `src/argus_puppet/models.py`. Adding a field bumps the minor
-and is noted in the version comment. Renaming or removing one is a new major. `make schema` regenerates the checked-in
-schema, and CI's `argus-puppet schema --check` fails on drift. Older payloads still load: a 1.0 sidecar reads with
-`labels` null (#4).
+Originally, only top-level payloads subclassed the versioned base in `src/argus_puppet/models.py`. As recorded in
+ADR-0013, the authoritative wire models and `PUPPET_VERSION` now live in `argus_cortex.pose_wire`, and
+`src/argus_puppet/models.py` re-exports them. Adding a field bumps the minor in `argus-cortex` first and is noted
+in the version comment. Renaming or removing one is a new major. `argus-cortex` owns the upstream schema definition,
+`make schema` regenerates this repo's checked-in copy at `schema/puppet-wire.schema.json`, and this repo's CI
+workflow (`.github/workflows/ci.yml`) runs `argus-puppet schema --check` to fail on drift against the pinned
+`argus-cortex` models. Older payloads still load: a 1.0 sidecar reads with `labels` null (#4).
 
 ## Consequences
 

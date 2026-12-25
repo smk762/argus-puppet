@@ -23,7 +23,11 @@ def find_sidecars(folder: Path, *, recursive: bool = True) -> list[Path]:
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a directory")
     pattern = f"**/*{SIDECAR_SUFFIX}" if recursive else f"*{SIDECAR_SUFFIX}"
-    return sorted(p for p in root.glob(pattern) if p.is_file() and not p.is_symlink())
+    return sorted(
+        p
+        for p in root.glob(pattern)
+        if p.is_file() and not p.is_symlink() and not any(part.startswith(".") for part in p.relative_to(root).parts)
+    )
 
 
 def load_sidecar(path: Path) -> PoseResult:
