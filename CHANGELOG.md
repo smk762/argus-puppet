@@ -9,6 +9,7 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 - A release tag now creates its GitHub Release, with the version's section of this file as notes and the wheel and
   sdist attached, once the version is on PyPI.
+- `.env.example`, generated from the settings puppet declares (`argus_puppet.declared`). CI fails when it is stale.
 
 ### Changed
 
@@ -18,6 +19,8 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 - The wire models come from `argus_cortex.pose_wire`; `argus_puppet.models` re-exports them under the same names. The
   shared models check more: for example, an unusable item needs its `unusable_reason` from `puppet_version` 1.2 on.
 - argus-cortex 0.23.
+- Every `ARGUS_PUPPET_*` setting is also read from the suite file, behind the environment. Only
+  `ARGUS_PUPPET_READ_ONLY` and `ARGUS_PUPPET_AGE_URL` were before. No variable is renamed.
 - The age check refuses an answer that does not name `mivolo` as its source. A missing source used to be accepted.
 - `render` refuses a folder where two sources would write the same control image, before it draws anything.
 - Sidecar search skips hidden files and folders.

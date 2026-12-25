@@ -1,6 +1,6 @@
 UV ?= uv
 
-.PHONY: help install lint format test build clean docs schema
+.PHONY: help install lint format test build clean docs schema env-example
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -22,6 +22,9 @@ test:  ## Run the test suite
 
 schema:  ## Regenerate the committed wire schema (CI fails if it drifts)
 	$(UV) run --no-sync argus-puppet schema
+
+env-example:  ## Regenerate .env.example from argus_puppet.declared (CI fails if it drifts)
+	$(UV) run --no-sync python -m argus_cortex.settings --env-example argus_puppet.declared:SETTINGS
 
 docs:  ## Regenerate docs/cli.md from the Typer CLI (CI fails if it drifts)
 	$(UV) pip install -e ".[cli]"

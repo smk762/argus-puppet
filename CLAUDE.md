@@ -48,6 +48,7 @@ first cell unchanged.
 ```bash
 make install   # uv venv + editable install with the dev,server,cli,cpu extras
 make schema    # regenerate schema/puppet-wire.schema.json (CI checks it)
+make env-example  # regenerate .env.example after changing src/argus_puppet/declared.py (CI checks it)
 make docs      # regenerate docs/cli.md after changing a command (CI checks it)
 make test      # pytest --tb=short -q
 make lint      # ruff check + format --check (pinned ruff 0.15.16)
