@@ -462,7 +462,7 @@ def test_without_the_age_check_nothing_is_sent(monkeypatch) -> None:
     assert build.library.age_checked is False and build.age_checked == 0
 
 
-def test_save_library_sets_world_readable_mode(tmp_path) -> None:
+def test_save_library_is_not_world_readable(tmp_path) -> None:
     import stat
 
     from argus_puppet.library import save_library
@@ -470,4 +470,22 @@ def test_save_library_sets_world_readable_mode(tmp_path) -> None:
     lib = PoseLibrary(created_from="test", entries=[])
     path = tmp_path / "lib.json"
     save_library(lib, path)
-    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+def test_a_failed_library_save_leaks_no_descriptor_and_leaves_no_temp_file(tmp_path, monkeypatch) -> None:
+    import os
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise OSError("mode refused")
+
+    from argus_puppet.library import save_library
+
+    lib = PoseLibrary(created_from="test", entries=[])
+    monkeypatch.setattr(os, "fchmod", refuse)
+    monkeypatch.setattr(os, "chmod", refuse)
+    before = len(os.listdir("/proc/self/fd"))
+    with pytest.raises(OSError, match="mode refused"):
+        save_library(lib, tmp_path / "lib.json")
+    assert len(os.listdir("/proc/self/fd")) == before
+    assert list(tmp_path.iterdir()) == []

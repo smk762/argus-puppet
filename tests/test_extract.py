@@ -351,10 +351,60 @@ def test_sidecars_carry_labels_and_a_1_0_sidecar_is_kept_unless_overwrite(settin
     assert redone.puppet_version == PUPPET_VERSION and all(p.labels is not None for p in redone.people)
 
 
-def test_write_sidecar_sets_world_readable_mode(settings, tmp_path: Path) -> None:
+def test_write_sidecar_is_not_world_readable(settings, tmp_path: Path) -> None:
     import stat
 
     result = extract.pose_image(draw_image(64, 64), settings=settings, estimator=_labelled_fake())
     path = tmp_path / "a.pose.json"
     extract.write_sidecar(result, path)
-    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+def test_a_failed_sidecar_write_leaks_no_descriptor_and_leaves_no_temp_file(
+    settings, tmp_path: Path, monkeypatch
+) -> None:
+    import os
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise OSError("mode refused")
+
+    result = extract.pose_image(draw_image(64, 64), settings=settings, estimator=_labelled_fake())
+    monkeypatch.setattr(os, "fchmod", refuse)
+    monkeypatch.setattr(os, "chmod", refuse)
+    before = len(os.listdir("/proc/self/fd"))
+    with pytest.raises(OSError, match="mode refused"):
+        extract.write_sidecar(result, tmp_path / "a.pose.json")
+    assert len(os.listdir("/proc/self/fd")) == before
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_scan_re_poses_an_image_whose_bytes_changed(settings, tmp_path: Path) -> None:
+    root = tmp_path / "imgs"
+    _write(root / "a.png", draw_image(64, 64))
+    _write(root / "b.png", draw_image(64, 64))
+    extract.scan(root, settings=settings, estimator=_labelled_fake())
+    unchanged = (root / "b.pose.json").read_bytes()
+    _write(root / "a.png", draw_image(96, 64))
+
+    summary = extract.scan(root, settings=settings, estimator=_labelled_fake())
+
+    assert summary.written == 1 and summary.skipped == {"exists": 1}
+    assert PoseResult.model_validate_json((root / "a.pose.json").read_bytes()).width == 96
+    assert (root / "b.pose.json").read_bytes() == unchanged
+
+
+def test_a_scan_keeps_a_sidecar_it_cannot_check(settings, tmp_path: Path) -> None:
+    """An unreadable sidecar, and one that belongs to a same-stem sibling, are not overwritten."""
+    root = tmp_path / "imgs"
+    _write(root / "a.png", draw_image(64, 64))
+    extract.scan(root, settings=settings, estimator=_labelled_fake())
+    of_the_png = (root / "a.pose.json").read_bytes()
+    _write(root / "a.jpg", draw_image(96, 64))  # sorts before a.png and shares its sidecar
+    _write(root / "c.png", draw_image(64, 64))
+    (root / "c.pose.json").write_text("not json", encoding="utf-8")
+
+    summary = extract.scan(root, settings=settings, estimator=_labelled_fake())
+
+    assert summary.written == 0
+    assert (root / "a.pose.json").read_bytes() == of_the_png
+    assert (root / "c.pose.json").read_text(encoding="utf-8") == "not json"

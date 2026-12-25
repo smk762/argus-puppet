@@ -5,7 +5,7 @@
 * :func:`pose_folder` walks a folder (or one file) in sorted order and yields one
   :class:`~argus_puppet.models.ImageOutcome` per image,
   writing each sidecar atomically (temp file + ``os.replace``, sorted keys). An existing sidecar is kept unless
-  ``overwrite`` (a sidecar written by an older version, e.g. a puppet_version 1.0 one without ``PersonPose.labels``,
+  ``overwrite`` or the image's bytes no longer match its ``image_sha256`` (a sidecar written by an older version, e.g. a puppet_version 1.0 one without ``PersonPose.labels``,
   is kept as it is: pass ``overwrite`` to re-pose it); two images sharing a stem (``a.jpg`` + ``a.png``) would share
   a sidecar, so only the first in sorted order is posed and the other is skipped (``sidecar_collision``). An
   unreadable image, or a sidecar that cannot be written (``unwritable``: an image in a folder that cannot take a file
@@ -26,10 +26,10 @@ import json
 import os
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import structlog
-from argus_cortex.fs import is_within
+from argus_cortex.fs import is_within, write_atomic
 from argus_cortex.gpu import GpuCoordinator
 from argus_cortex.gpu_wire import PriorityClass
 from argus_cortex.limits import BadInput, TooLarge, open_image
@@ -40,8 +40,17 @@ from argus_puppet import gpu
 from argus_puppet.config import Settings
 from argus_puppet.estimator import to_rgb
 from argus_puppet.labels import pose_labels
-from argus_puppet.models import SKIP_MAX_IMAGES, ImageOutcome, PoseResult, RenderOptions, ScanSummary, sidecar_path
+from argus_puppet.models import (
+    DERIVED_FILE_MODE,
+    SKIP_MAX_IMAGES,
+    ImageOutcome,
+    PoseResult,
+    RenderOptions,
+    ScanSummary,
+    sidecar_path,
+)
 from argus_puppet.primary import BoxXYWH, assign_primary
+from argus_puppet.sidecars import SidecarError, load_sidecar
 
 log = structlog.get_logger(__name__)
 
@@ -196,11 +205,10 @@ def list_images(root: Path, *, recursive: bool = False) -> list[Path]:
 
 
 def write_sidecar(result: PoseResult, path: Path) -> None:
-    """Write *result* to *path* atomically (a temp file beside it, then ``os.replace``), keys sorted."""
-    from argus_cortex.fs import write_atomic  # noqa: PLC0415
-
+    """Write *result* to *path* atomically (a temp file beside it, then ``os.replace``), keys sorted, mode
+    :data:`~argus_puppet.models.DERIVED_FILE_MODE`."""
     text = json.dumps(result.model_dump(mode="json"), sort_keys=True, indent=2) + "\n"
-    write_atomic(path, text, mode=0o644)
+    write_atomic(path, text, mode=DERIVED_FILE_MODE)
 
 
 @dataclass
@@ -210,7 +218,20 @@ class _Plan:
     skip: str | None = None
 
 
-def _plan(root: Path, images: Sequence[Path], *, overwrite: bool, fence: Path | None) -> list[_Plan]:
+def _is_stale(image: Path, sidecar: Path, max_bytes: int) -> bool:
+    """Whether *sidecar* records other bytes than *image* now holds. Only a readable sidecar written for this very file
+    name can say so: a sidecar puppet cannot read, one belonging to a same-stem sibling, or an image that cannot be read
+    within the byte cap is left as it is."""
+    try:
+        recorded = load_sidecar(sidecar)
+        if PurePosixPath(recorded.image).name != image.name or image.stat().st_size > max_bytes:
+            return False
+        return hashlib.sha256(image.read_bytes()).hexdigest() != recorded.image_sha256
+    except (SidecarError, OSError):
+        return False
+
+
+def _plan(root: Path, images: Sequence[Path], *, overwrite: bool, fence: Path | None, max_bytes: int) -> list[_Plan]:
     base = root.parent if root.is_file() else root
     claimed: set[Path] = set()
     plans = []
@@ -221,7 +242,7 @@ def _plan(root: Path, images: Sequence[Path], *, overwrite: bool, fence: Path | 
             plan.skip = SKIP_OUTSIDE  # a symlink pointing out of the root it was asked to stay under
         elif sidecar in claimed:
             plan.skip = SKIP_COLLISION
-        elif sidecar.exists() and not overwrite:
+        elif sidecar.exists() and not overwrite and not _is_stale(p, sidecar, max_bytes):
             plan.skip = SKIP_EXISTS
         if plan.skip != SKIP_OUTSIDE:  # an image that is never posed claims no sidecar from an in-fence sibling
             claimed.add(sidecar)
@@ -251,7 +272,13 @@ def pose_folder(
     root = Path(root)
     if not root.exists():
         raise FileNotFoundError(f"{root} does not exist")
-    plans = _plan(root, list_images(root, recursive=recursive), overwrite=overwrite, fence=fence)
+    plans = _plan(
+        root,
+        list_images(root, recursive=recursive),
+        overwrite=overwrite,
+        fence=fence,
+        max_bytes=settings.max_upload_bytes,
+    )
     todo = sum(p.skip is None for p in plans)
     total = min(todo, max_images) if max_images is not None else todo
     if total <= 0:

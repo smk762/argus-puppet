@@ -39,7 +39,10 @@ also change every keypoint without anyone noticing.
 `src/argus_puppet/registry.py` is the only list of models. An entry needs a licence on the allow-list (Apache-2.0,
 MIT, BSD) and a 64-hex SHA-256 for the file and for any archive it ships in.
 `tests/test_must_never.py::test_every_model_is_permissive_and_pinned` enforces both declared weight-file licence
-string and SHA-256 pins only (it does not verify training-data terms). `argus-puppet models fetch`
+string and SHA-256 pins only (it does not verify training-data terms). Each entry also records those terms
+(`data_terms`); `::test_every_model_records_training_data_terms_that_are_permissive_excepted_or_openly_undecided`
+fails for a new model whose terms are neither permissive nor covered by a dated `data_exception`. The four current
+models are listed there as undecided. `argus-puppet models fetch`
 checks the archive hash, then the file hash and size (`weights.py`). Every `PoseResult` records the SHA-256 of both
 models (`docs/index.md`).
 

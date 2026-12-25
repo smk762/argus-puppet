@@ -35,6 +35,27 @@ def test_every_model_is_permissive_and_pinned() -> None:
             assert m.archive_member, f"{name}: an archive needs the member that is the model"
 
 
+# Models whose training-data terms no decider has accepted yet. It may only shrink: a new model needs permissive terms
+# or a dated data_exception, and ADR 0001 cannot be accepted while any name is here.
+UNDECIDED_DATA_TERMS = {"dwpose-l-384x288", "dwpose-m-256x192", "yolox_m", "yolox_nano"}
+DATED_EXCEPTION = re.compile(r"^\d{4}-\d{2}-\d{2} \S+: \S.*")
+
+
+def test_every_model_records_training_data_terms_that_are_permissive_excepted_or_openly_undecided() -> None:
+    """A permissive weight licence says nothing about the data's terms (docs/adr/0001)."""
+    undecided = set()
+    for name, m in registry.MODELS.items():
+        assert m.data_terms in ("permissive", "noncommercial", "unassessed"), f"{name}: {m.data_terms!r}"
+        if m.data_exception is not None:
+            assert DATED_EXCEPTION.match(m.data_exception), f"{name}: an exception reads 'YYYY-MM-DD <who>: <why>'"
+        elif m.data_terms != "permissive":
+            undecided.add(name)
+    assert undecided == UNDECIDED_DATA_TERMS
+    adr = (ROOT / "docs/adr/0001-ship-only-permissive-pinned-estimator-weights.md").read_text()
+    if undecided:
+        assert "\nstatus: proposed\n" in adr, "ADR 0001 stays proposed while training-data terms are undecided"
+
+
 # --- no imagery or model file enters the repo -------------------------------------------------------------------
 
 MEDIA = re.compile(

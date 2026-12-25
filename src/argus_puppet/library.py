@@ -29,6 +29,7 @@ from typing import Literal
 
 import numpy as np
 import structlog
+from argus_cortex.fs import write_atomic
 from PIL import Image
 
 from argus_puppet.age import ADULT_AGE, AgeEstimator, AgeUnavailable
@@ -44,6 +45,7 @@ from argus_puppet.metrics import (
     shared_estimator,
 )
 from argus_puppet.models import (
+    DERIVED_FILE_MODE,
     Arms,
     Facing,
     PoseLabels,
@@ -346,11 +348,9 @@ def _checked_matrix(d: np.ndarray, n: int) -> np.ndarray:
 
 
 def save_library(library: PoseLibrary, path: str | os.PathLike[str]) -> Path:
-    """Write *library* as JSON (sorted keys, compact) atomically: a temp file beside *path*, then ``os.replace``."""
-    from argus_cortex.fs import write_atomic  # noqa: PLC0415
-
+    """Write *library* as JSON (sorted keys, compact) atomically, mode :data:`~argus_puppet.models.DERIVED_FILE_MODE`."""
     text = json.dumps(library.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return write_atomic(path, text + "\n", mode=0o644)
+    return write_atomic(path, text + "\n", mode=DERIVED_FILE_MODE)
 
 
 def load_library(path: str | os.PathLike[str]) -> PoseLibrary:
