@@ -419,3 +419,31 @@ def test_a_scan_keeps_a_sidecar_it_cannot_check(settings, tmp_path: Path) -> Non
     assert summary.written == 0
     assert (root / "a.pose.json").read_bytes() == of_the_png
     assert (root / "c.pose.json").read_text(encoding="utf-8") == "not json"
+
+
+def test_a_scan_re_poses_an_image_converted_to_another_suffix(settings, tmp_path: Path) -> None:
+    """The sidecar names an image that is gone, so it protects nothing."""
+    root = tmp_path / "imgs"
+    _write(root / "a.jpg", draw_image(64, 64))
+    extract.scan(root, settings=settings, estimator=_labelled_fake())
+    (root / "a.jpg").unlink()
+    _write(root / "a.png", draw_image(96, 64))
+
+    summary = extract.scan(root, settings=settings, estimator=_labelled_fake())
+
+    assert summary.written == 1
+    redone = PoseResult.model_validate_json((root / "a.pose.json").read_bytes())
+    assert (redone.image, redone.width) == ("a.png", 96)
+
+
+def test_a_scan_keeps_a_sidecar_of_another_puppet_version_major(settings, tmp_path: Path) -> None:
+    root = tmp_path / "imgs"
+    _write(root / "a.png", draw_image(64, 64))
+    extract.scan(root, settings=settings, estimator=_labelled_fake())
+    newer = json.loads((root / "a.pose.json").read_text(encoding="utf-8")) | {"puppet_version": "2.0"}
+    (root / "a.pose.json").write_text(json.dumps(newer), encoding="utf-8")
+
+    summary = extract.scan(root, settings=settings, estimator=_labelled_fake())
+
+    assert summary.skipped == {"exists": 1} and summary.written == 0
+    assert json.loads((root / "a.pose.json").read_text(encoding="utf-8")) == newer

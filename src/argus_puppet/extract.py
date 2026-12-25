@@ -33,6 +33,7 @@ from argus_cortex.fs import is_within, write_atomic
 from argus_cortex.gpu import GpuCoordinator
 from argus_cortex.gpu_wire import PriorityClass
 from argus_cortex.limits import BadInput, TooLarge, open_image
+from argus_cortex.wire import VersionError
 from PIL import Image, ImageOps
 
 from argus_puppet import estimator as estimator_mod
@@ -226,15 +227,16 @@ class _Plan:
 
 
 def _is_stale(image: Path, sidecar: Path, max_bytes: int) -> bool:
-    """Whether *sidecar* records other bytes than *image* now holds. Only a readable sidecar written for this very file
-    name can say so: a sidecar puppet cannot read, one belonging to a same-stem sibling, or an image that cannot be read
-    within the byte cap is left as it is."""
+    """Whether *sidecar* records other bytes than *image* now holds. A sidecar puppet cannot read (another
+    ``puppet_version`` major included), one whose own image is a same-stem sibling that is still there, or an image that
+    cannot be read within the byte cap is left as it is."""
     try:
         recorded = load_sidecar(sidecar)
-        if PurePosixPath(recorded.image).name != image.name or image.stat().st_size > max_bytes:
+        owner = image.with_name(PurePosixPath(recorded.image).name)
+        if (owner.name != image.name and owner.is_file()) or image.stat().st_size > max_bytes:
             return False
         return hashlib.sha256(image.read_bytes()).hexdigest() != recorded.image_sha256
-    except (SidecarError, OSError):
+    except (SidecarError, VersionError, OSError, ValueError):
         return False
 
 
