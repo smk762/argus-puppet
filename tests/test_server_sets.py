@@ -121,8 +121,10 @@ def test_stats_body_errors(settings) -> None:
     assert c.post("/stats", json={"results": [], "path": "x"}).status_code == 422  # both
     assert c.post("/stats", content=b"{not json", headers={"content-type": "application/json"}).status_code == 422
     assert c.post("/stats", content=b"x", headers={"content-type": "text/plain"}).status_code == 415
-    errors = c.post("/stats", json={"results": [{"image": "x"}]}).json()["detail"]
-    assert all("input" not in e for e in errors)  # the body is never echoed back
+    bad = c.post("/stats", json={"results": [{"image": "x"}]})
+    assert bad.status_code == 422
+    errors = bad.json()["detail"]
+    assert isinstance(errors, list) and errors and all("input" not in e for e in errors)  # never echoed back
 
 
 def test_set_size_and_body_caps(settings, root) -> None:
@@ -197,11 +199,13 @@ def test_compare_inline_and_by_path(settings, root) -> None:
 def test_compare_fences_both_paths(settings, root) -> None:
     (root / "escape").symlink_to(root.parent / "outside")
     c = client(settings, root)
-    refused = c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "../outside"}})
-    assert refused.status_code == 422
-    assert any(tuple(err["loc"][-2:]) == ("reference", "path") for err in refused.json()["detail"])
-    reply = c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "escape"}})
-    assert reply.status_code == 400 and "reference.path" in reply.json()["detail"]
+    for side in ("reference", "outputs"):
+        other = "outputs" if side == "reference" else "reference"
+        refused = c.post("/compare", json={other: {"path": "set"}, side: {"path": "../outside"}})
+        assert refused.status_code == 422
+        assert any(tuple(err["loc"][-2:]) == (side, "path") for err in refused.json()["detail"])
+        reply = c.post("/compare", json={other: {"path": "set"}, side: {"path": "escape"}})
+        assert reply.status_code == 400 and f"{side}.path" in reply.json()["detail"]
     assert c.post("/compare", json={"outputs": {"path": "set"}}).status_code == 422
     assert (
         c.post("/compare", json={"outputs": {"path": "set"}, "reference": {"path": "set"}, "threshold": -1}).status_code

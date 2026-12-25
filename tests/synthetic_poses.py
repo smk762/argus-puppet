@@ -6,8 +6,7 @@ import hashlib
 
 import numpy as np
 
-from argus_puppet import registry
-from argus_puppet.models import EstimatorProvenance, PersonPose, PoseResult
+from argus_puppet.models import PersonPose, PoseResult
 from argus_puppet.skeleton import FACE, FEET, LEFT_HAND, RIGHT_HAND
 
 # A standing figure in a 100 x 200 frame (subject's left on the image's right), wholebody body-17 order.
@@ -67,26 +66,12 @@ def figure(
     return kp
 
 
-def provenance() -> EstimatorProvenance:
-    return EstimatorProvenance(
-        name="topdown",
-        detector=registry.model_ref(registry.DEFAULT_DETECTOR),
-        pose=registry.model_ref(registry.DEFAULT_POSE),
-        provider="CPUExecutionProvider",
-        package_version="0.1.0",
-        det_threshold=0.3,
-        nms_iou=0.45,
-    )
-
-
-def person(kp: np.ndarray, *, primary: bool = False) -> PersonPose:
-    return PersonPose.from_array(kp, bbox=(0.0, 0.0, 10.0, 10.0), det_score=0.9, primary=primary)
-
-
 def result(
     people: list[np.ndarray], *, image: str = "img.png", width: int = 100, height: int = 200, primary: int | None = 0
 ) -> PoseResult:
     """A PoseResult for *people*; the image hash is derived from its name."""
+    from conftest import provenance as _make_provenance
+
     if not people:
         primary = None
     return PoseResult(
@@ -94,7 +79,10 @@ def result(
         image_sha256=hashlib.sha256(image.encode()).hexdigest(),
         width=width,
         height=height,
-        people=[person(kp, primary=(i == primary)) for i, kp in enumerate(people)],
+        people=[
+            PersonPose.from_array(kp, bbox=(0.0, 0.0, 10.0, 10.0), det_score=0.9, primary=(i == primary))
+            for i, kp in enumerate(people)
+        ],
         primary=primary,
-        estimator=provenance(),
+        estimator=_make_provenance(name="topdown", provider="CPUExecutionProvider", package_version="0.1.0"),
     )

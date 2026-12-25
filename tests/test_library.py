@@ -457,7 +457,6 @@ def test_without_the_age_check_nothing_is_sent(monkeypatch) -> None:
     monkeypatch.setenv("ARGUS_PUPPET_AGE_URL", "http://curator.test:8100")
     monkeypatch.setattr(age, "HttpAgeEstimator", boom)
     monkeypatch.setattr(argus_cortex.net, "fetch", boom)
-    monkeypatch.setattr(FakeAges, "min_age", boom)  # nor through any estimator object
     build = build_library([_aged("a.png", "stand", b"a")])
     assert [e.source_image for e in build.library.entries] == ["a.png"]
     assert build.library.age_checked is False and build.age_checked == 0

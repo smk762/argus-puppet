@@ -23,10 +23,6 @@ import math
 from typing import Protocol
 from urllib.parse import urlsplit
 
-import structlog
-
-log = structlog.get_logger(__name__)
-
 __all__ = ["ADULT_AGE", "AgeEstimator", "AgeUnavailable", "HttpAgeEstimator", "min_age_from_payload"]
 
 # Any face or body read under this keeps the frame out.
@@ -124,9 +120,7 @@ class HttpAgeEstimator:
     def min_age(self, data: bytes) -> float | None:
         try:
             from argus_cortex.net import FetchFailed, UrlRefused, fetch
-        except ImportError as exc:  # pragma: no cover - httpx comes with the cli and server extras
-            raise AgeUnavailable(f"the age check needs httpx (argus-cortex[remote]): {exc}") from exc
-        try:
+
             reply = fetch(
                 self.url,
                 method="POST",
@@ -138,6 +132,8 @@ class HttpAgeEstimator:
                 max_bytes=MAX_REPLY_BYTES,
                 max_redirects=0,
             ).raise_for_status()
+        except ImportError as exc:  # pragma: no cover - httpx comes with the cli and server extras
+            raise AgeUnavailable(f"the age check needs httpx (argus-cortex[remote]): {exc}") from exc
         except FetchFailed as exc:
             raise AgeUnavailable(f"the age check answered HTTP {exc.status}") from exc
         except (UrlRefused, OSError) as exc:

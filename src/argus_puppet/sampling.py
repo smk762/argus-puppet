@@ -98,8 +98,7 @@ def _quality_order(n: int, quality: Sequence[float] | np.ndarray | None) -> list
     q = np.asarray(quality, dtype=np.float64)
     if q.shape != (n,):
         raise ValueError(f"quality must have one value per item ({n}), got shape {q.shape}")
-    key = np.where(np.isnan(q), -np.inf, q)
-    return sorted(range(n), key=lambda i: (-key[i], i))
+    return sorted(range(n), key=lambda i: (bool(np.isnan(q[i])), 0.0 if np.isnan(q[i]) else -float(q[i]), i))
 
 
 def deduplicate(

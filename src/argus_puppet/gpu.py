@@ -160,12 +160,6 @@ def last_via(coordinator: GpuCoordinator) -> str | None:
     return entry[1] if entry is not None and entry[0]() is coordinator else None
 
 
-def should_yield(handle: Any) -> bool:
-    """Whether a held lease asks for the GPU back (``False`` for no lease, or one that cannot ask)."""
-    check = getattr(handle, "should_yield", None)
-    return bool(check()) if callable(check) else False
-
-
 def report_progress(handle: Any, done: int, total: int) -> None:
     """Tell the broker how far a folder run has got, when the lease can carry it."""
     report = getattr(handle, "report_progress", None)
@@ -176,20 +170,26 @@ def report_progress(handle: Any, done: int, total: int) -> None:
 class FolderLease:
     """One lease held across a folder run, given back and retaken when the broker asks for it (``should_yield``)."""
 
-    def __init__(self, device: str, *, priority: PriorityClass, coordinator: GpuCoordinator | None, caller: str):
+    def __init__(
+        self,
+        device: str,
+        *,
+        priority: PriorityClass = BATCH_PRIORITY,
+        coordinator: GpuCoordinator | None = None,
+        caller: str = "folder",
+    ):
         self._args: dict[str, Any] = {"priority": priority, "coordinator": coordinator, "caller": caller}
         self._device = device
         self._stack = contextlib.ExitStack()
         self.handle: GpuLease | None = None
-        self.taken = 0
 
     def _take(self) -> None:
         self.handle = self._stack.enter_context(lease(self._device, **self._args))
-        self.taken += 1
 
     def checkpoint(self) -> None:
         """Between images: if the broker asked for the GPU back, release it and queue for it again."""
-        if should_yield(self.handle):
+        check = getattr(self.handle, "should_yield", None)
+        if callable(check) and check():
             self._stack.close()
             self.handle = None
             self._stack = contextlib.ExitStack()
@@ -199,14 +199,5 @@ class FolderLease:
         self._take()
         return self
 
-    def __exit__(self, *exc: object) -> None:
-        self._stack.close()
-
-
-@contextlib.contextmanager
-def folder_lease(
-    device: str, *, priority: PriorityClass = BATCH_PRIORITY, coordinator: GpuCoordinator | None = None
-) -> Iterator[FolderLease]:
-    """:class:`FolderLease` as a context manager (``batch`` priority by default)."""
-    with FolderLease(device, priority=priority, coordinator=coordinator, caller="folder") as held:
-        yield held
+    def __exit__(self, *exc: object) -> bool | None:
+        return self._stack.__exit__(*exc)

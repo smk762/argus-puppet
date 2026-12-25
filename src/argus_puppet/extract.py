@@ -21,11 +21,9 @@ EXIF orientation applied: keypoints are in the oriented image's pixels.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
-import tempfile
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,7 +64,6 @@ __all__ = [
 # Why an image was skipped or failed (ImageOutcome.reason).
 SKIP_EXISTS = "exists"
 SKIP_COLLISION = "sidecar_collision"
-SKIP_LIMIT = SKIP_MAX_IMAGES
 SKIP_OUTSIDE = "outside_root"
 FAIL_UNREADABLE = "unreadable"
 FAIL_TOO_LARGE = "too_large"
@@ -87,12 +84,6 @@ def decode(data: bytes, settings: Settings) -> Image.Image:
         return to_rgb(oriented)
     except (OSError, ValueError, SyntaxError) as exc:  # truncated or corrupt past the header
         raise BadInput(f"the image could not be decoded: {exc}") from exc
-    except Image.DecompressionBombError as exc:  # pragma: no cover - open_image's pixel cap comes first
-        raise TooLarge("image", settings.max_pixels, "pixels") from exc
-
-
-def _area(box: BoxXYWH) -> float:
-    return float(box[2]) * float(box[3])
 
 
 def build_result(
@@ -105,7 +96,7 @@ def build_result(
 ) -> PoseResult:
     """Run *estimator* on a decoded *image* and wrap the people (largest first, one primary, each labelled with
     :func:`~argus_puppet.labels.pose_labels`) in a PoseResult."""
-    people = sorted(estimator.estimate(image), key=lambda p: -_area(p.bbox))  # stable: ties keep detector order
+    people = sorted(estimator.estimate(image), key=lambda p: -(float(p.bbox[2]) * float(p.bbox[3])))
     people, primary = assign_primary(people, face_hint=face_hint)
     people = [p.model_copy(update={"labels": pose_labels(p.keypoints_array())}) for p in people]
     return PoseResult(
@@ -178,7 +169,7 @@ def control_image(
 
     options = options or RenderOptions()
     result = pose_image(image, **pose_kwargs)  # type: ignore[arg-type]
-    if not result.people or (options.primary_only and result.primary is None):
+    if not result.people:
         raise NobodyFound("nobody was found in the image, so there is no pose to draw")
     w, h = render.canvas_size((result.width, result.height), options)
     if max_pixels is not None and w * h > max_pixels:
@@ -206,16 +197,10 @@ def list_images(root: Path, *, recursive: bool = False) -> list[Path]:
 
 def write_sidecar(result: PoseResult, path: Path) -> None:
     """Write *result* to *path* atomically (a temp file beside it, then ``os.replace``), keys sorted."""
+    from argus_cortex.fs import write_atomic  # noqa: PLC0415
+
     text = json.dumps(result.model_dump(mode="json"), sort_keys=True, indent=2) + "\n"
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        with contextlib.suppress(OSError):  # best effort: the temp file may already be gone
-            os.unlink(tmp)
-        raise
+    write_atomic(path, text)
 
 
 @dataclass
@@ -272,15 +257,15 @@ def pose_folder(
     if total <= 0:
         for plan in plans:
             if plan.skip is None:
-                plan.skip = SKIP_LIMIT
+                plan.skip = SKIP_MAX_IMAGES
             yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
         return
     run = 0
-    with gpu.folder_lease(device or settings.device, priority=priority, coordinator=coordinator) as held:
+    with gpu.FolderLease(device or settings.device, priority=priority, coordinator=coordinator) as held:
         est = _resolve_estimator(settings, estimator, device)
         for plan in plans:
             if plan.skip is None and max_images is not None and run >= max_images:
-                plan.skip = SKIP_LIMIT
+                plan.skip = SKIP_MAX_IMAGES
             if plan.skip is not None:
                 yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
                 continue
@@ -294,7 +279,7 @@ def pose_folder(
 def _pose_one(plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estimator, base: Path) -> ImageOutcome:
     sidecar = sidecar_path(plan.path)
     if not os.access(sidecar.parent, os.W_OK):  # checked first: no point posing what cannot be kept
-        detail = f"cannot write to {sidecar.parent.relative_to(base).as_posix() or '.'}: the folder is not writable"
+        detail = f"cannot write to {sidecar.parent.relative_to(base).as_posix()}: the folder is not writable"
         log.warning("sidecar_unwritable", image=plan.rel, error=detail)
         return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail)
     try:

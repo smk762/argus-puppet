@@ -37,14 +37,7 @@ def load_sidecar(path: Path) -> PoseResult:
 def load_sidecars(folder: Path, *, recursive: bool = True, skip_invalid: bool = False) -> list[PoseResult]:
     """Every pose sidecar under *folder*, sorted by path. An unreadable or invalid sidecar raises
     :class:`SidecarError`, or is skipped when *skip_invalid* is set."""
-    out: list[PoseResult] = []
-    for path in find_sidecars(folder, recursive=recursive):
-        try:
-            out.append(load_sidecar(path))
-        except SidecarError:
-            if not skip_invalid:
-                raise
-    return out
+    return [result for _, result in load_sidecars_with_paths(folder, recursive=recursive, skip_invalid=skip_invalid)]
 
 
 def load_sidecars_with_paths(
@@ -61,6 +54,11 @@ def load_sidecars_with_paths(
     return out
 
 
+def sidecar_stem(path: Path) -> str:
+    """The stem of *path*, stripping ``.pose.json`` as one suffix when present."""
+    return path.name[: -len(SIDECAR_SUFFIX)] if path.name.endswith(SIDECAR_SUFFIX) else path.stem
+
+
 def image_for_sidecar(sidecar: Path) -> Path | None:
     """The image a sidecar sits beside (``photo.pose.json`` -> ``photo.jpg``, any supported suffix and case), or
     ``None`` when there is none. With several (``photo.jpg`` and ``photo.png``) the first in sorted order, the one
@@ -68,7 +66,7 @@ def image_for_sidecar(sidecar: Path) -> Path | None:
     from argus_puppet.extract import IMAGE_SUFFIXES  # noqa: PLC0415 - extract pulls in the estimator stack
 
     sidecar = Path(sidecar)
-    stem = sidecar.name[: -len(SIDECAR_SUFFIX)] if sidecar.name.endswith(SIDECAR_SUFFIX) else sidecar.stem
+    stem = sidecar_stem(sidecar)
     found = sorted(
         p
         for p in sidecar.parent.glob(f"{glob.escape(stem)}.*")

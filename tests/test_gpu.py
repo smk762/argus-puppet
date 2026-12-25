@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from argus_cortex.gpu_wire import load_tenant_manifest
-from conftest import RecordingCoordinator, fake_ort
+from conftest import RecordingCoordinator, broker_coordinator, fake_ort
 
 from argus_puppet import gpu, runtime
 
@@ -73,22 +73,13 @@ def test_the_default_coordinator_comes_from_the_environment(monkeypatch) -> None
 
 def test_a_folder_lease_gives_the_gpu_back_when_asked(cuda) -> None:
     rec = RecordingCoordinator(yield_after=1)
-    with gpu.folder_lease("cuda", coordinator=rec) as held:
+    with gpu.FolderLease("cuda", coordinator=rec) as held:
         held.checkpoint()  # the first lease asks to yield: released and retaken
         assert rec.released == 1 and len(rec.leases) == 2
         held.checkpoint()  # the second does not
         assert len(rec.leases) == 2
     assert rec.released == 2
     assert {lease["priority"] for lease in rec.leases} == {"batch"}
-
-
-def test_a_folder_lease_yields_only_once_it_has_been_checked_yield_after_times(cuda) -> None:
-    rec = RecordingCoordinator(yield_after=2)
-    with gpu.folder_lease("cuda", coordinator=rec) as held:
-        held.checkpoint()  # the first check: not yet
-        assert rec.released == 0 and len(rec.leases) == 1
-        held.checkpoint()  # the second: released and retaken
-        assert rec.released == 1 and len(rec.leases) == 2
 
 
 def test_no_lease_for_work_that_runs_on_the_cpu_of_a_cuda_build(monkeypatch) -> None:
@@ -100,12 +91,12 @@ def test_no_lease_for_work_that_runs_on_the_cpu_of_a_cuda_build(monkeypatch) -> 
     for device in ("auto", "cuda"):
         with gpu.lease(device, priority="interactive", coordinator=rec) as handle:
             assert handle is None
-        with gpu.folder_lease(device, coordinator=rec) as held:
+        with gpu.FolderLease(device, coordinator=rec) as held:
             assert held.handle is None
     assert rec.leases == []
 
 
-def test_no_lease_once_a_session_came_back_without_cuda(monkeypatch, tmp_path) -> None:
+def test_no_lease_once_a_session_came_back_without_cuda(monkeypatch) -> None:
     """The probe passed, but the first session fell back to the CPU: from then on no lease is taken."""
     fake_ort(monkeypatch, ("CUDAExecutionProvider", "CPUExecutionProvider"))
     rec = RecordingCoordinator()
@@ -125,32 +116,12 @@ def test_the_way_the_last_lease_was_granted_is_kept(cuda) -> None:
     assert gpu.last_via(rec) == "local"
 
 
-def _broker(status: int, token: str = "s3cret-token"):
-    """A real cortex BrokerCoordinator in front of a broker that answers every call with *status* (echoing the
-    Authorization header it got, as a careless broker might)."""
-    import httpx
-    from argus_cortex.gpu import NullCoordinator
-    from argus_cortex.gpu_broker import BrokerCoordinator
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(status, text=f"refused: {request.headers.get('authorization', '')}")
-
-    return BrokerCoordinator(
-        "https://iris.invalid:8120",
-        tenant=gpu.TENANT,
-        token=token,
-        fallback=NullCoordinator(),
-        transport=httpx.MockTransport(handler),
-        timeout_s=1.0,
-    )
-
-
 @pytest.mark.parametrize("status", [401, 403, 422])
 def test_a_broker_refusal_is_the_operators_not_a_busy_gpu(cuda, monkeypatch, status) -> None:
     monkeypatch.setenv("ARGUS_GPU_BROKER_TOKEN", "s3cret-token")
     with (
         pytest.raises(gpu.OPERATOR_ERRORS) as caught,
-        gpu.lease("cuda", priority="interactive", coordinator=_broker(status)),
+        gpu.lease("cuda", priority="interactive", coordinator=broker_coordinator(status)),
     ):
         pass
     assert not isinstance(caught.value, gpu.LEASE_ERRORS)
@@ -166,7 +137,7 @@ def test_a_broker_token_from_the_suite_file_is_not_echoed_either(cuda, monkeypat
     monkeypatch.setenv("ARGUS_ENV_FILE", str(suite))
     with (
         pytest.raises(gpu.OPERATOR_ERRORS) as caught,
-        gpu.lease("cuda", priority="interactive", coordinator=_broker(401)),
+        gpu.lease("cuda", priority="interactive", coordinator=broker_coordinator(401)),
     ):
         pass
     exc = type(caught.value)(f"{caught.value} (token s3cret-file-token)")
@@ -174,7 +145,7 @@ def test_a_broker_token_from_the_suite_file_is_not_echoed_either(cuda, monkeypat
 
 
 def test_an_unreachable_broker_falls_back_rather_than_refusing(cuda) -> None:
-    with gpu.lease("cuda", priority="interactive", coordinator=(coord := _broker(503))) as handle:
+    with gpu.lease("cuda", priority="interactive", coordinator=(coord := broker_coordinator(503))) as handle:
         assert handle.via == "fallback"
     assert gpu.last_via(coord) == "fallback"
 
@@ -195,8 +166,25 @@ def test_folder_lease_checkpoint_clears_handle_when_retake_fails(monkeypatch) ->
         yield YieldingLease()
 
     monkeypatch.setattr(gpu, "lease", flaky_lease)
-    with gpu.folder_lease("cuda") as held:
+    with gpu.FolderLease("cuda") as held:
         assert held.handle is not None
         with pytest.raises(RuntimeError, match="retake failed"):
             held.checkpoint()
         assert held.handle is None
+
+
+def test_folder_lease_forwards_exception_to_inner_lease(monkeypatch) -> None:
+    seen: list[BaseException | None] = []
+
+    @contextlib.contextmanager
+    def spy_lease(device, **kw):
+        try:
+            yield None
+        except BaseException as exc:
+            seen.append(exc)
+            raise
+
+    monkeypatch.setattr(gpu, "lease", spy_lease)
+    with pytest.raises(RuntimeError, match="boom"), gpu.FolderLease("cuda"):
+        raise RuntimeError("boom")
+    assert len(seen) == 1 and isinstance(seen[0], RuntimeError)

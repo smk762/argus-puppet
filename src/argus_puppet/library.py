@@ -22,7 +22,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -239,7 +238,11 @@ def build_library(
         if entry is None:
             build.low_score += 1
             continue
-        vector = _embed(entry.keypoints_array())
+        vector = embed_or_reason(
+            entry.keypoints_array(),
+            min_joint_score=DEFAULT_PARAMS.min_joint_score,
+            min_usable_joints=DEFAULT_PARAMS.min_usable_joints,
+        )
         if not isinstance(vector, PoseVector):
             build.unembeddable += 1
             unembeddable_why.append(vector)
@@ -317,18 +320,14 @@ def build_library(
     return build
 
 
-def _embed(keypoints: np.ndarray) -> PoseVector | UnusableReason:
-    return embed_or_reason(
-        keypoints, min_joint_score=DEFAULT_PARAMS.min_joint_score, min_usable_joints=DEFAULT_PARAMS.min_usable_joints
-    )
-
-
 def dedupe_matrix(
     d: np.ndarray, vectors: Sequence[PoseVector], min_close_joints: int = DEFAULT_PARAMS.min_close_joints
 ) -> np.ndarray:
     """*d* with every pair that shares fewer than *min_close_joints* of the 12 non-head joints set to NaN (never a
     duplicate). With the default 12 a duplicate needs both poses to show the whole limb skeleton, so a pose dropped as
     a duplicate of a kept one was compared over the same joints as every other pose that pose absorbed."""
+    if not vectors:
+        return np.asarray(d, dtype=np.float64).copy()
     core = list(CORE_JOINTS)
     c = np.stack([v.mask[core] for v in vectors]).astype(np.int64)
     cf = np.stack([mirror(v.coords, v.mask)[1][core] for v in vectors]).astype(np.int64)
@@ -348,19 +347,10 @@ def _checked_matrix(d: np.ndarray, n: int) -> np.ndarray:
 
 def save_library(library: PoseLibrary, path: str | os.PathLike[str]) -> Path:
     """Write *library* as JSON (sorted keys, compact) atomically: a temp file beside *path*, then ``os.replace``."""
-    target = Path(path)
+    from argus_cortex.fs import write_atomic  # noqa: PLC0415
+
     text = json.dumps(library.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text + "\n")
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, target)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-    return target
+    return write_atomic(path, text + "\n")
 
 
 def load_library(path: str | os.PathLike[str]) -> PoseLibrary:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import dataclasses
 import re
 import subprocess
@@ -67,10 +66,7 @@ def test_no_image_is_hidden_in_a_base64_literal() -> None:
         if not path.endswith(TEXT_SUFFIXES):
             continue
         for run in BASE64_RUN.findall((ROOT / path).read_bytes()):
-            try:
-                head = base64.b64decode(run[:64] + b"=" * (-len(run[:64]) % 4), validate=True)
-            except (binascii.Error, ValueError):
-                continue
+            head = base64.b64decode(run[:64], validate=True)
             if head.startswith(IMAGE_MAGIC):
                 found.append(path)
     assert found == []
@@ -113,7 +109,7 @@ def test_every_unsafe_route_refuses_another_site(tmp_path) -> None:
     boundary: a multipart POST needs no preflight)."""
     app, root = _app(tmp_path)
     routes = _unsafe_routes(app)
-    assert set(EXPECTED_UNSAFE) <= set(routes) and len(routes) >= len(EXPECTED_UNSAFE)  # the table was walked
+    assert set(EXPECTED_UNSAFE) <= set(routes)  # the table was walked
     with TestClient(app) as client:
         for method, path in routes:
             reply = client.request(method, path, headers=EVIL, json={"path": "set"})

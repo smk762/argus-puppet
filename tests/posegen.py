@@ -7,12 +7,13 @@ pixels (y down). Limb angles are degrees from straight down: positive is outward
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 import numpy as np
+from conftest import provenance as _make_provenance
 
 from argus_puppet.models import EstimatorProvenance, PersonPose, PoseResult
-from argus_puppet.skeleton import FEET, FLIP_PERMUTATION, NUM_KEYPOINTS, Joint
+from argus_puppet.skeleton import FEET, NUM_KEYPOINTS, Joint, flip_horizontal
 
 UPPER_ARM, FOREARM, THIGH, SHIN = 0.55, 0.5, 0.9, 0.85
 SCORE = 0.9
@@ -27,7 +28,6 @@ class Figure:
     r_arm: tuple[float, float] = (8.0, 5.0)
     l_leg: tuple[float, float, float] = (4.0, 2.0, 1.0)  # thigh, shin, thigh length factor (foreshortening)
     r_leg: tuple[float, float, float] = (4.0, 2.0, 1.0)
-    hidden: tuple[int, ...] = field(default_factory=tuple)
 
 
 def _dir(deg: float, sign: float) -> np.ndarray:
@@ -82,9 +82,9 @@ def render(fig: Figure) -> np.ndarray:
         put(k, knee)
         ankle = knee + SHIN * _dir(shin, sign)
         put(a, ankle)
-        toe = np.array([fwd if profile else 0.0, -0.05])
+        toe = np.array([fwd, -0.05]) if profile else np.array([0.0, -0.1])
         for i, off in zip(feet, (0.2, 0.15, -0.05), strict=True):
-            put(i, ankle + off * (toe if profile else np.array([0.0, -0.1])) + np.array([0, -0.05]))
+            put(i, ankle + off * toe + np.array([0, -0.05]))
 
     head = neck
     if profile:
@@ -111,8 +111,6 @@ def render(fig: Figure) -> np.ndarray:
         t = np.radians(fig.rot)
         r = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
         kp[:, :2] = kp[:, :2] @ r.T
-    for j in fig.hidden:
-        kp[j, 2] = 0.0
     return kp
 
 
@@ -216,25 +214,14 @@ def make(
         body[:23, :2] += rng.normal(0.0, joint_noise, size=(23, 2))
     kp = to_image(body, scale=scale, tx=tx, ty=ty)
     if mirror:
-        kp = kp[FLIP_PERMUTATION].copy()
-        kp[:, 0] = (width - 1) - kp[:, 0]
+        kp = flip_horizontal(kp, width)
     for j in dropout:
         kp[j, 2] = 0.0
     return kp
 
 
 def provenance() -> EstimatorProvenance:
-    from argus_puppet import registry
-
-    return EstimatorProvenance(
-        name="topdown",
-        detector=registry.model_ref(registry.DEFAULT_DETECTOR),
-        pose=registry.model_ref(registry.DEFAULT_POSE),
-        provider="CPUExecutionProvider",
-        package_version="0.1.0",
-        det_threshold=0.3,
-        nms_iou=0.45,
-    )
+    return _make_provenance(name="topdown", provider="CPUExecutionProvider", package_version="0.1.0")
 
 
 _PROV: EstimatorProvenance | None = None
@@ -247,9 +234,7 @@ def result(image: str, keypoints: np.ndarray | None, *, width: int = 1000, heigh
         _PROV = provenance()
     if keypoints is None:
         return PoseResult(image=image, image_sha256="ab" * 32, width=width, height=height, estimator=_PROV)
-    kp = keypoints.copy()
-    kp[:, :2] = np.clip(kp[:, :2], -1e6, 1e6)
-    person = PersonPose.from_array(kp, bbox=(0.0, 0.0, 10.0, 10.0), det_score=0.9, primary=True)
+    person = PersonPose.from_array(keypoints, bbox=(0.0, 0.0, 10.0, 10.0), det_score=0.9, primary=True)
     return PoseResult(
         image=image, image_sha256="ab" * 32, width=width, height=height, people=[person], primary=0, estimator=_PROV
     )

@@ -7,7 +7,6 @@ built image reports it before pushing, and the build context leaves out nothing 
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import re
 import shutil
@@ -143,40 +142,3 @@ def test_dockerfile_takes_the_gpu_arg() -> None:
     text = DOCKERFILE.read_text()
     assert re.search(r"^\s*ARG\s+GPU=0\s*$", text, re.MULTILINE), "the Dockerfile declares no ARG GPU=0"
     assert '"$GPU" = "1"' in text, "GPU=1 must choose the gpu extra"
-
-
-def _ignored(path: str, patterns: list[str]) -> bool:
-    """Whether a ``.dockerignore`` pattern drops ``path`` or one of its parent directories (no ``!`` support)."""
-    parts = path.split("/")
-    prefixes = ["/".join(parts[: i + 1]) for i in range(len(parts))]
-    for pattern in patterns:
-        if pattern.startswith("**/"):
-            tail = pattern[3:]
-            if any(fnmatch.fnmatchcase(part, tail) for part in parts) or any(
-                fnmatch.fnmatchcase(p, pattern) or fnmatch.fnmatchcase(p, tail) for p in prefixes
-            ):
-                return True
-        elif any(fnmatch.fnmatchcase(p, pattern) for p in prefixes):
-            return True
-    return False
-
-
-def test_dockerignore_drops_no_tracked_file() -> None:
-    """Git inside the build sees a dropped tracked file as deleted, so the tree reads dirty."""
-    # version_build_arg: .git stays out of the context and the image has no git, so the version is always the
-    # VERSION build-arg and leaving tracked files out (an allow-list .dockerignore) cannot dirty it.
-    pytest.skip("the build has no git, so a dropped tracked file cannot change the version")
-    if not shutil.which("git") or not (ROOT / ".git").exists():
-        pytest.skip("not a git checkout")
-    lines = (ROOT / ".dockerignore").read_text().splitlines()
-    patterns = [line.strip().lstrip("/") for line in lines if line.strip() and not line.startswith("#")]
-    assert not any(p.startswith("!") for p in patterns), "teach _ignored about ! exceptions"
-    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    dropped = [path for path in tracked.splitlines() if _ignored(path, patterns)]
-    assert not dropped, f".dockerignore leaves tracked files out of the build context: {dropped}"
-
-
-def test_dockerignore_check_catches_a_dropped_directory() -> None:
-    assert _ignored(".github/workflows/release.yml", [".github"])
-    assert _ignored("src/pkg/__pycache__/x.pyc", ["**/__pycache__"])
-    assert not _ignored("src/pkg/build.py", ["build"])

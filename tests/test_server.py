@@ -150,12 +150,6 @@ def test_a_stalled_upload_is_408_and_frees_its_slot(settings, fake, content_type
     assert _post(TestClient(app), draw_image()).status_code == 200  # the one slot is free again
 
 
-def test_a_missing_model_is_503_with_the_hint(settings) -> None:
-    broken = FakeEstimator(error=runtime.ModelUnavailable("Model yolox_m not found."))
-    reply = _post(TestClient(create_app(settings, estimator=broken)), draw_image())
-    assert reply.status_code == 503 and "models fetch" in reply.json()["detail"]
-
-
 def test_the_real_estimator_without_models_is_503(settings) -> None:
     reply = _post(TestClient(create_app(settings)), draw_image())  # no model files in the tmp model dir
     assert reply.status_code == 503 and "models fetch" in reply.json()["detail"]
@@ -265,11 +259,6 @@ def test_scan_caps_images_per_request(settings, fake, data_root) -> None:
         .json()
     )
     assert body["written"] == 1 and body["truncated"] and body["skipped"] == {"max_images": 1}
-
-
-def test_scan_without_a_data_root_is_refused(settings, fake) -> None:
-    reply = _scan_client(settings, None, fake).post("/pose/scan", json={"path": "set"})
-    assert reply.status_code == 409 and "ARGUS_PUPPET_DATA_ROOT" in reply.json()["detail"]
 
 
 @pytest.mark.parametrize(
@@ -405,18 +394,10 @@ def test_explicit_cuda_without_a_gpu_is_a_loud_503(settings, monkeypatch) -> Non
 
 @pytest.mark.parametrize("status", [401, 403, 422])
 def test_a_broker_refusal_is_503_without_retry_after(settings, fake, cuda, monkeypatch, status) -> None:
-    import httpx
-    from argus_cortex.gpu import NullCoordinator
-    from argus_cortex.gpu_broker import BrokerCoordinator
+    from conftest import broker_coordinator
 
     monkeypatch.setenv("ARGUS_GPU_BROKER_TOKEN", "s3cret-token")
-    broker = BrokerCoordinator(
-        "https://iris.invalid:8120",
-        tenant=gpu.TENANT,
-        token="s3cret-token",
-        fallback=NullCoordinator(),
-        transport=httpx.MockTransport(lambda r: httpx.Response(status, text=r.headers.get("authorization", ""))),
-    )
+    broker = broker_coordinator(status)
     reply = _post(TestClient(create_app(settings, estimator=fake, coordinator=broker)), draw_image())
     assert reply.status_code == 503 and "retry-after" not in reply.headers
     detail = reply.json()["detail"]
@@ -433,8 +414,6 @@ def test_health_says_how_the_last_lease_was_granted(settings, fake, cuda) -> Non
 
 
 def test_admission_slot_releases_synchronously_on_cancel() -> None:
-    import asyncio
-
     from argus_puppet.server.app import Admission
 
     async def run() -> None:

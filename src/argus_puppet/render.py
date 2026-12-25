@@ -110,12 +110,11 @@ FACE_COLOR = (255, 255, 255)
 REFERENCE_RESOLUTION = 512
 
 
-def _hand_edge_color(i: int) -> tuple[int, int, int]:
-    r, g, b = colorsys.hsv_to_rgb(i / len(HAND_EDGES), 1.0, 1.0)
-    return (round(r * 255), round(g * 255), round(b * 255))
-
-
-HAND_EDGE_COLORS: tuple[tuple[int, int, int], ...] = tuple(_hand_edge_color(i) for i in range(len(HAND_EDGES)))
+HAND_EDGE_COLORS: tuple[tuple[int, int, int], ...] = tuple(
+    (round(r * 255), round(g * 255), round(b * 255))
+    for i in range(len(HAND_EDGES))
+    for r, g, b in (colorsys.hsv_to_rgb(i / len(HAND_EDGES), 1.0, 1.0),)
+)
 
 PoseSource = PoseResult | PoseLibraryEntry | PersonPose | np.ndarray | Sequence[PersonPose] | Sequence[np.ndarray]
 _DEFAULT_MARGIN = 0.05
@@ -203,14 +202,18 @@ def canvas_size(
         w, h = int(size[0]), int(size[1])
     elif options.width is not None and options.height is not None:
         w, h = options.width, options.height
-    elif options.width is not None:  # one side given: keep the source's aspect
-        w = options.width
-        h = max(1, round(options.width * source_size[1] / source_size[0]))
-    elif options.height is not None:
-        h = options.height
-        w = max(1, round(options.height * source_size[0] / source_size[1]))
     else:
-        w, h = int(source_size[0]), int(source_size[1])
+        sw, sh = int(source_size[0]), int(source_size[1])
+        if sw < 1 or sh < 1:
+            raise ValueError(f"source size must be positive, got {source_size}")
+        if options.width is not None:  # one side given: keep the source's aspect
+            w = options.width
+            h = max(1, round(options.width * sh / sw))
+        elif options.height is not None:
+            h = options.height
+            w = max(1, round(options.height * sw / sh))
+        else:
+            w, h = sw, sh
     if w < 1 or h < 1:
         raise ValueError(f"canvas size must be positive, got {(w, h)}")
     return w, h
@@ -251,32 +254,41 @@ def _people_arrays(
     return arrays, source_size
 
 
-# Coordinates further than this from the origin are treated as unplaced (keeps pixel maths in range).
-_MAX_COORD = 1e6
-
-
 def _confident(points: np.ndarray, min_score: float, *, strict: bool = False) -> np.ndarray:
     """Mask of points that are drawn: finite, sane coordinates and a score at or above *min_score* (strictly above
     with *strict*, the annotator's rule for body joints)."""
+    from argus_puppet.embedding import MAX_COORD  # noqa: PLC0415
+
     xy = np.nan_to_num(points[:, :2], nan=np.inf)
-    placed = (np.abs(xy) < _MAX_COORD).all(axis=1)
+    placed = (np.abs(xy) < MAX_COORD).all(axis=1)
     score = np.nan_to_num(points[:, 2], nan=-1.0)
     return placed & (score > min_score if strict else score >= min_score)
+
+
+def _body_openpose(kp: np.ndarray, min_score: float) -> tuple[np.ndarray, np.ndarray]:
+    """OpenPose-18 body points and their visibility mask; unplaced shoulders never synthesise a valid neck."""
+    body = to_openpose18(kp)
+    ok = _confident(body, min_score, strict=True)
+    # OpenPose-18 neck (1) is synthesised from COCO shoulders (5, 6); drop it if either shoulder was unplaced.
+    if not (ok[2] and ok[5]):
+        ok[1] = False
+    return body, ok
 
 
 def _drawn_points(arrays: list[np.ndarray], options: RenderOptions) -> np.ndarray:
     """Every point the options would draw, in source coordinates (for ``fit="skeleton"``)."""
     out: list[np.ndarray] = []
     for kp in arrays:
-        parts: list[tuple[np.ndarray, bool]] = []
         if options.body:
-            parts.append((to_openpose18(kp), True))
+            body, ok = _body_openpose(kp, options.min_score)
+            out.append(body[ok])
+        parts: list[np.ndarray] = []
         if options.hands:
-            parts += [(kp[LEFT_HAND], False), (kp[RIGHT_HAND], False)]
+            parts += [kp[LEFT_HAND], kp[RIGHT_HAND]]
         if options.face:
-            parts.append((kp[FACE], False))
-        for p, strict in parts:
-            out.append(p[_confident(p, options.min_score, strict=strict)])
+            parts.append(kp[FACE])
+        for p in parts:
+            out.append(p[_confident(p, options.min_score, strict=False)])
     return np.concatenate(out) if out else np.zeros((0, 3))
 
 
@@ -537,8 +549,9 @@ def _draw_limb(canvas: np.ndarray, pa: np.ndarray, pb: np.ndarray, k: float, col
 
 
 def _draw_body(canvas: np.ndarray, people: list[np.ndarray], min_score: float, k: float) -> None:
-    bodies = [to_openpose18(kp) for kp in people]
-    oks = [_confident(b, min_score, strict=True) for b in bodies]
+    pairs = [_body_openpose(kp, min_score) for kp in people]
+    bodies = [b for b, _ in pairs]
+    oks = [ok for _, ok in pairs]
     for i, (a, b) in enumerate(OPENPOSE_LIMBS):  # limb by limb, every person: the annotator's order
         for body, ok in zip(bodies, oks, strict=True):
             if ok[a] and ok[b]:

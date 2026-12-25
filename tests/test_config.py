@@ -135,8 +135,6 @@ def test_model_path_refuses_escape(tmp_path, monkeypatch) -> None:
 
     from argus_cortex.fs import PathRefused
 
-    from argus_puppet import registry
-
     bad = dataclasses.replace(registry.MODELS[registry.DEFAULT_POSE], filename="../escape.onnx")
     monkeypatch.setitem(registry.MODELS, registry.DEFAULT_POSE, bad)
     with pytest.raises(PathRefused):

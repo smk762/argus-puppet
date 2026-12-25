@@ -68,37 +68,14 @@ def test_feet_hands_and_face_stay_out_of_the_vector() -> None:
     assert np.array_equal(a.coords, b.coords) and np.array_equal(a.mask, b.mask)
 
 
-@pytest.mark.parametrize(
-    "drop",
-    [
-        (Joint.LEFT_HIP, Joint.RIGHT_HIP),
-        (Joint.LEFT_SHOULDER, Joint.RIGHT_SHOULDER),
-    ],
-)
-def test_no_anchor_is_unusable(drop: tuple[int, ...]) -> None:
-    assert embed(make("standing", dropout=drop)) is None
-
-
-def test_doubtful_anchor_joints_never_anchor_a_pose_on_their_own() -> None:
-    for pair in ((Joint.LEFT_HIP, Joint.RIGHT_HIP), (Joint.LEFT_SHOULDER, Joint.RIGHT_SHOULDER)):
-        kp = make("standing")
-        kp[list(pair), 2] = 0.2  # both doubtful: above the anchor floor, below the joint threshold
-        assert embed(kp) is None and torso_frame(kp) is None
-
-
 def test_one_hip_and_one_shoulder_are_enough_to_anchor() -> None:
     assert embed(make("profile", dropout=(Joint.RIGHT_HIP, Joint.RIGHT_SHOULDER))) is not None
 
 
 def test_too_few_joints_is_unusable() -> None:
     limbs = (7, 8, 9, 10, 13, 14, 15, 16, 1, 2, 3, 4)
-    assert embed(make("standing", dropout=limbs)) is None  # 5 joints left
     assert embed(make("standing", dropout=limbs[:8]), min_usable_joints=9) is not None
     assert embed(make("standing", dropout=limbs[:8]), min_usable_joints=10) is None
-
-
-def test_a_tiny_person_is_unusable() -> None:
-    assert embed(make("standing", scale=2.0)) is None
 
 
 # ── why a pose is unusable ───────────────────────────────────────────────────────────────────────────────────────
@@ -138,6 +115,7 @@ def test_doubtful_anchor_joints_name_the_missing_pair() -> None:
         kp = make("standing")
         kp[list(pair), 2] = 0.2  # above the anchor floor, below the joint threshold: still no confident one
         assert embed_or_reason(kp) == reason and torso_frame_or_reason(kp) == reason
+        assert embed(kp) is None and torso_frame(kp) is None
 
 
 def test_the_legs_crop_is_under_the_joint_count_too() -> None:

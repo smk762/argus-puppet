@@ -11,7 +11,6 @@ import zipfile
 import pytest
 
 from argus_puppet import registry, weights
-from argus_puppet.config import Settings
 
 ONNX = b"pretend onnx graph bytes " * 10
 
@@ -26,11 +25,6 @@ def _zip(members: dict[str, bytes]) -> bytes:
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-@pytest.fixture
-def s(tmp_path) -> Settings:
-    return Settings(model_dir=tmp_path / "models", device="cpu")
 
 
 def pin(monkeypatch, name: str, onnx: bytes, archive: bytes | None = None) -> registry.PinnedModel:
@@ -55,24 +49,24 @@ class Fetcher:
         return self.body
 
 
-def test_fetches_a_plain_onnx_and_writes_it_verified(monkeypatch, s) -> None:
+def test_fetches_a_plain_onnx_and_writes_it_verified(monkeypatch, settings) -> None:
     m = pin(monkeypatch, "yolox_nano", ONNX)
     f = Fetcher(ONNX)
-    path = weights.fetch_model(s, m.name, fetcher=f)
-    assert path == s.model_path(m.name) and path.read_bytes() == ONNX
+    path = weights.fetch_model(settings, m.name, fetcher=f)
+    assert path == settings.model_path(m.name) and path.read_bytes() == ONNX
     assert f.calls == [(m.url, len(ONNX) + (1 << 20))]
     assert list(path.parent.iterdir()) == [path]  # no temp file left behind
-    weights.fetch_model(s, m.name, fetcher=f)  # already there and verified: no second download
+    weights.fetch_model(settings, m.name, fetcher=f)  # already there and verified: no second download
     assert len(f.calls) == 1
-    weights.fetch_model(s, m.name, fetcher=f, force=True)
+    weights.fetch_model(settings, m.name, fetcher=f, force=True)
     assert len(f.calls) == 2
 
 
-def test_extracts_the_member_of_a_verified_archive(monkeypatch, s) -> None:
+def test_extracts_the_member_of_a_verified_archive(monkeypatch, settings) -> None:
     archive = _zip({"20230831/rtmpose/README.md": b"hi", "20230831/rtmpose/end2end.onnx": ONNX})
     m = pin(monkeypatch, "dwpose-m-256x192", ONNX, archive)
-    weights.fetch_model(s, m.name, fetcher=Fetcher(archive))
-    assert s.model_path(m.name).read_bytes() == ONNX
+    weights.fetch_model(settings, m.name, fetcher=Fetcher(archive))
+    assert settings.model_path(m.name).read_bytes() == ONNX
 
 
 @pytest.mark.parametrize(
@@ -82,20 +76,20 @@ def test_extracts_the_member_of_a_verified_archive(monkeypatch, s) -> None:
         (ONNX[:-1], "bytes"),
     ],
 )
-def test_a_file_that_does_not_verify_is_never_written(monkeypatch, s, served, match) -> None:
+def test_a_file_that_does_not_verify_is_never_written(monkeypatch, settings, served, match) -> None:
     m = pin(monkeypatch, "yolox_nano", ONNX)
     with pytest.raises(weights.WeightsError, match=match):
-        weights.fetch_model(s, m.name, fetcher=Fetcher(served))
-    assert not s.model_path(m.name).exists()
+        weights.fetch_model(settings, m.name, fetcher=Fetcher(served))
+    assert not settings.model_path(m.name).exists()
 
 
-def test_an_archive_with_the_wrong_hash_is_refused(monkeypatch, s) -> None:
+def test_an_archive_with_the_wrong_hash_is_refused(monkeypatch, settings) -> None:
     archive = _zip({"end2end.onnx": ONNX})
     m = pin(monkeypatch, "dwpose-m-256x192", ONNX, archive)
     other = _zip({"end2end.onnx": ONNX, "extra": b"x"})
     with pytest.raises(weights.WeightsError, match="archive"):
-        weights.fetch_model(s, m.name, fetcher=Fetcher(other))
-    assert not s.model_path(m.name).exists()
+        weights.fetch_model(settings, m.name, fetcher=Fetcher(other))
+    assert not settings.model_path(m.name).exists()
 
 
 @pytest.mark.parametrize(
@@ -118,49 +112,49 @@ def test_not_a_zip() -> None:
         weights.extract_member(b"plain bytes", "end2end.onnx", 3)
 
 
-def test_a_fetch_error_becomes_a_weights_error(monkeypatch, s) -> None:
+def test_a_fetch_error_becomes_a_weights_error(monkeypatch, settings) -> None:
     m = pin(monkeypatch, "yolox_nano", ONNX)
 
     def boom(url, max_bytes):
         raise TimeoutError("slow")
 
     with pytest.raises(weights.WeightsError, match="could not download"):
-        weights.fetch_model(s, m.name, fetcher=boom)
+        weights.fetch_model(settings, m.name, fetcher=boom)
 
 
-def test_a_model_dir_that_cannot_be_written_is_a_weights_error(monkeypatch, s) -> None:
+def test_a_model_dir_that_cannot_be_written_is_a_weights_error(monkeypatch, settings) -> None:
     m = pin(monkeypatch, "yolox_nano", ONNX)
-    s.model_dir.mkdir(parents=True)
-    s.model_dir.chmod(0o555)
+    settings.model_dir.mkdir(parents=True)
+    settings.model_dir.chmod(0o555)
     try:
-        if os.access(s.model_dir, os.W_OK):
+        if os.access(settings.model_dir, os.W_OK):
             pytest.skip("running as a user who can write to a 0555 folder")
         with pytest.raises(weights.WeightsError, match="could not write"):
-            weights.fetch_model(s, m.name, fetcher=lambda url, n: ONNX)
+            weights.fetch_model(settings, m.name, fetcher=lambda url, n: ONNX)
     finally:
-        s.model_dir.chmod(0o755)
-    assert list(s.model_dir.iterdir()) == []
+        settings.model_dir.chmod(0o755)
+    assert list(settings.model_dir.iterdir()) == []
 
 
-def test_status_reports_presence_and_verification(monkeypatch, s) -> None:
+def test_status_reports_presence_and_verification(monkeypatch, settings) -> None:
     m = pin(monkeypatch, "yolox_nano", ONNX)
-    s.model_dir.mkdir(parents=True)
-    s.model_path(m.name).write_bytes(ONNX)
-    s.model_path("yolox_m").write_bytes(b"wrong")
-    by_name = {r.name: r for r in weights.status(s)}
+    settings.model_dir.mkdir(parents=True)
+    settings.model_path(m.name).write_bytes(ONNX)
+    settings.model_path("yolox_m").write_bytes(b"wrong")
+    by_name = {r.name: r for r in weights.status(settings)}
     assert set(by_name) == set(registry.names())
     assert by_name["yolox_nano"].present and by_name["yolox_nano"].verified
     assert by_name["yolox_m"].present and by_name["yolox_m"].verified is False
     assert not by_name[registry.DEFAULT_POSE].present
-    assert {r.verified for r in weights.status(s, verify=False)} == {None}
+    assert {r.verified for r in weights.status(settings, verify=False)} == {None}
+    assert weights.status(settings, names=[]) == []
 
 
 # ── the real fetcher's host allow-list ───────────────────────────────────────────────────────────────────────────
 
 
 class Reply:
-    def __init__(self, url: str, redirects: list[str]) -> None:
-        self.url, self.redirects, self.body = url, redirects, b"data"
+    body = b"data"
 
     def raise_for_status(self):
         return self
@@ -171,14 +165,14 @@ def test_net_fetcher_passes_timeouts_and_a_cap(monkeypatch) -> None:
 
     def fetch(url, **kw):
         seen.update(kw, url=url)
-        return Reply("https://release-assets.githubusercontent.com/x", ["https://github.com/a/b"])
+        return Reply()
 
     monkeypatch.setattr("argus_cortex.net.fetch", fetch)
     assert weights.net_fetcher("https://github.com/a/b", 1234) == b"data"
     assert seen["timeout"] > 0 and seen["deadline"] > 0 and seen["max_bytes"] == 1234
 
 
-def test_net_fetcher_refuses_other_hosts(monkeypatch) -> None:
+def test_net_fetcher_refuses_other_hosts() -> None:
     with pytest.raises(weights.WeightsError, match="not an allowed model host"):
         weights.net_fetcher("https://example.com/model.onnx", 10)
 
