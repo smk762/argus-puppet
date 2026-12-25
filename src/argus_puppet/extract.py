@@ -200,7 +200,7 @@ def write_sidecar(result: PoseResult, path: Path) -> None:
     from argus_cortex.fs import write_atomic  # noqa: PLC0415
 
     text = json.dumps(result.model_dump(mode="json"), sort_keys=True, indent=2) + "\n"
-    write_atomic(path, text)
+    write_atomic(path, text, mode=0o644)
 
 
 @dataclass

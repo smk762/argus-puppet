@@ -350,7 +350,7 @@ def save_library(library: PoseLibrary, path: str | os.PathLike[str]) -> Path:
     from argus_cortex.fs import write_atomic  # noqa: PLC0415
 
     text = json.dumps(library.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return write_atomic(path, text + "\n")
+    return write_atomic(path, text + "\n", mode=0o644)
 
 
 def load_library(path: str | os.PathLike[str]) -> PoseLibrary:

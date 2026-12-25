@@ -349,3 +349,12 @@ def test_sidecars_carry_labels_and_a_1_0_sidecar_is_kept_unless_overwrite(settin
     extract.scan(root, settings=settings, estimator=_labelled_fake(), overwrite=True)
     redone = PoseResult.model_validate_json((root / "a.pose.json").read_text(encoding="utf-8"))
     assert redone.puppet_version == PUPPET_VERSION and all(p.labels is not None for p in redone.people)
+
+
+def test_write_sidecar_sets_world_readable_mode(settings, tmp_path: Path) -> None:
+    import stat
+
+    result = extract.pose_image(draw_image(64, 64), settings=settings, estimator=_labelled_fake())
+    path = tmp_path / "a.pose.json"
+    extract.write_sidecar(result, path)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644

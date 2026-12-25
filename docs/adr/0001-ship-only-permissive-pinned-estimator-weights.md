@@ -18,7 +18,9 @@ also change every keypoint without anyone noticing.
 
 ## Decision drivers
 
-- "Licences first. Only permissive estimator weights" (#1, "Shape").
+- "Licences first. Only permissive estimator weights" (#1, "Shape"). (Note: open exception for review in this
+  proposed ADR — the chosen 133-keypoint weights were trained on COCO-WholeBody, whose dataset terms say research
+  and non-commercial use; see Consequences.)
 - The suite reaches AGPL code only as an external image, never as an import (#1, citing argus-cull's `agpl-import`
   rule; `docs/models.md` "The licence position").
 - "Every model is pinned by SHA256 in the result, as proof pins its scorers" (#1, "Shape").
@@ -36,17 +38,20 @@ also change every keypoint without anyone noticing.
 
 `src/argus_puppet/registry.py` is the only list of models. An entry needs a licence on the allow-list (Apache-2.0,
 MIT, BSD) and a 64-hex SHA-256 for the file and for any archive it ships in.
-`tests/test_must_never.py::test_every_model_is_permissive_and_pinned` enforces both. `argus-puppet models fetch`
+`tests/test_must_never.py::test_every_model_is_permissive_and_pinned` enforces both declared weight-file licence
+string and SHA-256 pins only (it does not verify training-data terms). `argus-puppet models fetch`
 checks the archive hash, then the file hash and size (`weights.py`). Every `PoseResult` records the SHA-256 of both
 models (`docs/index.md`).
 
 ## Consequences
 
-- Good: each weight file's declared licence is permissive (Apache-2.0, MIT or BSD), and a result says exactly which
-  bytes produced it. (This check covers only the weight file's declared licence, not its training-data terms.)
-- Bad: the weights were trained on COCO-WholeBody, whose dataset terms say research and non-commercial use. The
-  registry and `docs/models.md` record this caveat and draw no conclusion (#3, "Known gaps"). Every 133-keypoint
-  model the project found shares it (`docs/models.md`).
+- Good (weight files only): each weight file's declared licence is permissive (Apache-2.0, MIT or BSD), and a result
+  says exactly which bytes produced it. This does not mean the models are cleanly licensed for commercial use end
+  to end, because the check covers only the weight file's declared licence, not its training-data terms.
+- Bad (open decision for deciders): the weights were trained on COCO-WholeBody, whose dataset terms say research and
+  non-commercial use. The registry and `docs/models.md` record this caveat and draw no conclusion (#3, "Known gaps").
+  Every 133-keypoint model the project found shares it (`docs/models.md`). Because this ADR is `proposed`, a
+  decider must either accept this as an explicit exception or revise the chosen option before setting `accepted`.
 - Bad: adding a model means finding its licence and hashing it first.
 
 ## When to revisit

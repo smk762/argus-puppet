@@ -581,9 +581,22 @@ def render(
         if source.is_dir() and out.resolve() == source.resolve():
             typer.echo(f"note: control images land beside the photos ({CONTROL_SUFFIX})", err=True)
     base = source if source.is_dir() else source.parent
+    if not single_file:
+        seen_targets: set[Path] = set()
+        collisions: list[tuple[Path, Path]] = []
+        for path, _ in items:
+            rel = path.parent.relative_to(base) if path.is_relative_to(base) else Path()
+            target = out / rel / (sidecars.sidecar_stem(path) + CONTROL_SUFFIX)
+            if target in seen_targets:
+                collisions.append((path, target))
+            else:
+                seen_targets.add(target)
+        if collisions:
+            for path, target in collisions:
+                typer.echo(f"failed {path}: control image collides with an earlier source at {target}", err=True)
+            raise typer.Exit(1)
     settings = None
     written = failed = 0
-    seen_targets: set[Path] = set()
     for path, sidecar in items:
         with _gpu_errors():
             try:
@@ -606,11 +619,6 @@ def render(
         else:
             rel = path.parent.relative_to(base) if path.is_relative_to(base) else Path()
             target = out / rel / (sidecars.sidecar_stem(path) + CONTROL_SUFFIX)
-            if target in seen_targets:
-                typer.echo(f"failed {path}: control image collides with an earlier source at {target}", err=True)
-                failed += 1
-                continue
-            seen_targets.add(target)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(png)

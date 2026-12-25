@@ -42,9 +42,9 @@ curl -s http://<PUPPET_HOST>:8220/health
 
 ```json
 {"service_version": "1.0", "service": "argus-puppet", "version": "0.2.0", "status": "ok",
- "started_at": "2026-11-23T09:00:00Z", "wire": {"puppet_version": "1.3"}, "capabilities": [], "checks": {},
+ "started_at": "2026-11-23T09:00:00Z", "wire": {"puppet_version": "1.4"}, "capabilities": [], "checks": {},
  "read_only": false, "build": null, "peer": "puppet",
- "puppet_version": "1.3",
+ "puppet_version": "1.4",
  "models": {"dwpose-l-384x288": true, "dwpose-m-256x192": true, "yolox_m": true, "yolox_nano": true},
  "pose_model": "dwpose-l-384x288", "detector_model": "yolox_m",
  "provider": null, "device": "cpu", "cuda_unavailable": null,
@@ -287,7 +287,7 @@ Each set counts against the set cap separately, so one request can carry two set
 One pose to an OpenPose-convention skeleton PNG for a pose ControlNet.
 
 ```json
-{"pose": {"puppet_version": "1.3", "image": "photo.jpg", "...": "a whole PoseResult"},
+{"pose": {"puppet_version": "1.4", "image": "photo.jpg", "...": "a whole PoseResult"},
  "options": {"width": 1024, "height": 1024, "face": false, "stroke_scale": "auto"}}
 ```
 
