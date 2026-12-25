@@ -21,7 +21,9 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 - The age check refuses an answer that does not name `mivolo` as its source. A missing source used to be accepted.
 - `render` refuses a folder where two sources would write the same control image, before it draws anything.
 - Sidecar search skips hidden files and folders.
-- Sidecars and pose libraries are written with mode 644, so another user's process can read them.
+- Sidecars and pose libraries are written with mode 640 (0.5.0 wrote 600): their group can read them, other users
+  cannot.
+- A scan re-poses an image whose bytes no longer match its sidecar's `image_sha256`. It used to keep the old pose.
 
 ### Fixed
 

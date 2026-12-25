@@ -15,6 +15,9 @@ from argus_puppet.models import ModelRef
 Role = Literal["pose", "detector"]
 # How the estimator feeds and decodes the file.
 ModelFormat = Literal["rtmpose-simcc", "yolox-raw"]
+# The terms of the data a model was trained on, which its weight licence does not cover. 'unassessed': the project has
+# not established them either way.
+DataTerms = Literal["permissive", "noncommercial", "unassessed"]
 
 _DWPOSE_CAVEAT = (
     "DWPose was trained on COCO-WholeBody (with UBody), whose dataset terms say research and non-commercial use; "
@@ -39,11 +42,13 @@ class PinnedModel:
     bytes: int  # size of the .onnx file
     license: str  # SPDX id of the code and weights
     training_data: str
+    data_terms: DataTerms  # docs/adr/0001: anything but 'permissive' needs a decider's dated exception to be settled
     caveat: str
     input_hw: tuple[int, int]  # network input (height, width)
     format: ModelFormat
     archive_sha256: str | None = None  # when url is an archive: its SHA-256
     archive_member: str | None = None  # and the suffix of the member that is the .onnx
+    data_exception: str | None = None  # a decider's acceptance of data_terms, as "YYYY-MM-DD <who>: <why>"
 
 
 MODELS: dict[str, PinnedModel] = {
@@ -58,6 +63,7 @@ MODELS: dict[str, PinnedModel] = {
             bytes=134_399_323,
             license="Apache-2.0",
             training_data=_DWPOSE_DATA,
+            data_terms="noncommercial",
             caveat=_DWPOSE_CAVEAT,
             input_hw=(384, 288),
             format="rtmpose-simcc",
@@ -73,6 +79,7 @@ MODELS: dict[str, PinnedModel] = {
             bytes=71_792_372,
             license="Apache-2.0",
             training_data=_DWPOSE_DATA,
+            data_terms="noncommercial",
             caveat=_DWPOSE_CAVEAT,
             input_hw=(256, 192),
             format="rtmpose-simcc",
@@ -88,6 +95,7 @@ MODELS: dict[str, PinnedModel] = {
             bytes=101_259_744,
             license="Apache-2.0",
             training_data=_YOLOX_DATA,
+            data_terms="unassessed",
             caveat=_YOLOX_CAVEAT,
             input_hw=(640, 640),
             format="yolox-raw",
@@ -101,6 +109,7 @@ MODELS: dict[str, PinnedModel] = {
             bytes=3_659_407,
             license="Apache-2.0",
             training_data=_YOLOX_DATA,
+            data_terms="unassessed",
             caveat=_YOLOX_CAVEAT,
             input_hw=(416, 416),
             format="yolox-raw",
