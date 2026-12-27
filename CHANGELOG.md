@@ -5,6 +5,8 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
 ### Added
 
 - A release tag now creates its GitHub Release, with the version's section of this file as notes and the wheel and
@@ -33,7 +35,8 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 - `render` no longer writes over the photo's own sidecar when the output path names it.
 - A folder run with `max_images` 0 takes no GPU lease, and progress reports the number of images that will run.
 - Drawing a pose with points far outside the canvas no longer uses memory in proportion to their distance.
-- `js_divergence` refuses counts that are not finite.
+- `js_divergence` refuses counts that are not finite, and `--threshold` a value that is not.
+- `ARGUS_PUPPET_AGE_URL` without a host stops the start; it was accepted, and every age check then failed.
 
 ## [0.5.0] - 2026-12-18
 
