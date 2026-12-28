@@ -136,10 +136,10 @@ keypoints with their own `params` and never read the stored ones.
 | Status | When |
 |---|---|
 | 200 | Posed. An image with nobody in it is still 200, with `people: []` and `primary: null` |
-| 400 | The body is empty; the multipart form has no file; `face` is not four finite numbers with `w, h > 0`; `name` is not a plain file name; `X-Argus-Priority` is not a priority class; the image could not be decoded |
+| 400 | The body is empty; the multipart form has no file; `face` is not four finite numbers with `w, h > 0`; `name` is not a plain file name; `X-Argus-Priority` is not a priority class; the image is truncated or corrupt past its header (could not be decoded) |
 | 408 | The body did not arrive within `ARGUS_PUPPET_BODY_TIMEOUT_S` (default 60 s) |
 | 413 | The image is larger than `ARGUS_PUPPET_MAX_UPLOAD_BYTES` (default 50 MiB) or `ARGUS_PUPPET_MAX_PIXELS` (default 40,000,000 pixels) |
-| 415 | The content type is neither raw nor multipart, or the bytes are not an image |
+| 415 | The content type is neither raw nor multipart, or the bytes are not a recognised image format |
 | 503 | Busy (see [concurrency](#concurrency-and-503)), a model is missing or does not verify, ONNX Runtime is not installed, or the GPU lease was not granted |
 
 ### `POST /pose/scan`
@@ -338,8 +338,8 @@ curl -s -X POST -H 'content-type: image/jpeg' --data-binary @photo.jpg -o photo.
 | Status | When |
 |---|---|
 | 200 | `image/png` |
-| 400 | A query parameter is wrong (the answer names it and never repeats its value), the body is empty, or the image could not be decoded |
-| 408, 413, 415, 503 | As for `/pose`; also 413 when the canvas is over `ARGUS_PUPPET_MAX_PIXELS` |
+| 400 | A query parameter is wrong (the answer names it and never repeats its value), the body is empty, or the image is truncated or corrupt past its header (could not be decoded) |
+| 408, 413, 415, 503 | As for `/pose` (415 when the content type is unsupported or the bytes are not a recognised image format); also 413 when the canvas is over `ARGUS_PUPPET_MAX_PIXELS` |
 | 422 | Nobody was found in the image (or no primary subject with `primary_only`): a black control image would steer a generator towards nothing, so none is sent. Also `width` or `height` out of range |
 
 ### `POST /adherence`
