@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
 import os
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -410,6 +412,19 @@ def test_a_scan_keeps_a_sidecar_it_cannot_check(settings, tmp_path: Path) -> Non
     assert (root / "c.pose.json").read_text(encoding="utf-8") == "not json"
 
 
+def test_a_scan_reports_a_posed_image_now_over_the_byte_cap(settings, fake, tmp_path) -> None:
+    """Its bytes cannot be compared with the sidecar's hash, so it is not vouched for as ``exists``."""
+    image = _write(tmp_path / "a.png", draw_image() + bytes(2048))  # padded past the smallest cap
+    extract.scan(tmp_path, settings=settings, estimator=fake)
+    before = sidecar_path(image).read_bytes()
+    capped = dataclasses.replace(settings, max_upload_bytes=1024)
+
+    (outcome,) = extract.pose_folder(tmp_path, settings=capped, estimator=fake)
+
+    assert (outcome.status, outcome.reason) == ("failed", extract.FAIL_TOO_LARGE)
+    assert sidecar_path(image).read_bytes() == before
+
+
 def test_a_scan_re_poses_an_image_converted_to_another_suffix(settings, tmp_path: Path) -> None:
     """The sidecar names an image that is gone, so it protects nothing."""
     root = tmp_path / "imgs"
@@ -436,3 +451,45 @@ def test_a_scan_keeps_a_sidecar_of_another_puppet_version_major(settings, tmp_pa
 
     assert summary.skipped == {"exists": 1} and summary.written == 0
     assert json.loads((root / "a.pose.json").read_text(encoding="utf-8")) == newer
+
+
+def test_a_sidecar_naming_its_image_in_another_case_still_goes_stale(settings, fake, tmp_path) -> None:
+    """On a case-insensitive filesystem the recorded name opens the image itself; a hard link stands in for that."""
+    image = _write(tmp_path / "portrait.png", draw_image())
+    extract.scan(tmp_path, settings=settings, estimator=fake)
+    sidecar = sidecar_path(image)
+    sidecar.write_text(sidecar.read_text().replace('"portrait.png"', '"Portrait.png"'))
+    if not (tmp_path / "Portrait.png").exists():
+        os.link(image, tmp_path / "Portrait.png")
+    image.write_bytes(draw_image(colour=(10, 200, 10)))
+    outcomes = list(extract.pose_folder(image, settings=settings, estimator=fake))
+    assert [o.status for o in outcomes] == ["written"]
+
+
+@pytest.mark.parametrize("way", ["folder", "path"])
+def test_an_oversized_file_is_refused_without_being_read_into_memory(settings, fake, tmp_path, way) -> None:
+    big = tmp_path / "big.png"
+    with big.open("wb") as fh:
+        fh.truncate(200 * 1024 * 1024)  # sparse: no disk is used
+    capped = dataclasses.replace(settings, max_upload_bytes=1024)
+    tracemalloc.start()
+    try:
+        if way == "folder":
+            (outcome,) = extract.pose_folder(tmp_path, settings=capped, estimator=fake)
+            assert outcome.reason == extract.FAIL_TOO_LARGE
+        else:
+            with pytest.raises(TooLarge):
+                extract.pose_image(big, settings=capped, estimator=fake)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 20 * 1024 * 1024
+
+
+def test_images_that_cannot_be_posed_do_not_use_up_the_cap(settings, fake, tmp_path) -> None:
+    """They leave no sidecar, so a capped run that counted them would stop at the same place every time."""
+    _write(tmp_path / "a.png", b"not an image")
+    _write(tmp_path / "b.png", draw_image())
+    _write(tmp_path / "c.png", draw_image())
+    outcomes = list(extract.pose_folder(tmp_path, settings=settings, estimator=fake, max_images=1))
+    assert [o.reason or o.status for o in outcomes] == ["unreadable", "written", "max_images"]

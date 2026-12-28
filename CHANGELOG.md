@@ -5,6 +5,16 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ## [Unreleased]
 
+### Fixed
+
+- A sidecar that names its image in another letter case is checked for staleness again on a case-insensitive
+  filesystem.
+- A file over `ARGUS_PUPPET_MAX_UPLOAD_BYTES` is refused without first being read whole into memory.
+- A capped folder scan no longer counts images that fail before they are posed, so a run of broken files cannot stop
+  every call short of the rest of the folder.
+- A scan reports an already posed image that is now over the byte cap as `too_large`, not `exists`. Its sidecar is left
+  as it is.
+
 ### Changed
 
 - **Breaking:** every request, reads included, is refused with 403 `untrusted Host` unless its `Host` is an IP

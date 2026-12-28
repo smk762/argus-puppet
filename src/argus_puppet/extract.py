@@ -5,8 +5,9 @@
 * :func:`pose_folder` walks a folder (or one file) in sorted order and yields one
   :class:`~argus_puppet.models.ImageOutcome` per image,
   writing each sidecar atomically (temp file + ``os.replace``, sorted keys). An existing sidecar is kept unless
-  ``overwrite`` or the image's bytes no longer match its ``image_sha256`` (a sidecar written by an older version, e.g. a puppet_version 1.0 one without ``PersonPose.labels``,
-  is kept as it is: pass ``overwrite`` to re-pose it); two images sharing a stem (``a.jpg`` + ``a.png``) would share
+  ``overwrite``, or the image's bytes no longer match its ``image_sha256`` (an image now over the byte cap cannot be
+  compared: it is ``too_large`` and its sidecar is left alone). A sidecar written by an older version, e.g. a
+  puppet_version 1.0 one without ``PersonPose.labels``, is kept too while its image is unchanged. Two images sharing a stem (``a.jpg`` + ``a.png``) would share
   a sidecar, so only the first in sorted order is posed and the other is skipped (``sidecar_collision``). An
   unreadable image, or a sidecar that cannot be written (``unwritable``: an image in a folder that cannot take a file
   is not posed at all), is reported, never fatal; a model that cannot run or a GPU lease that is not granted stops
@@ -32,7 +33,7 @@ import structlog
 from argus_cortex.fs import is_within, write_atomic
 from argus_cortex.gpu import GpuCoordinator
 from argus_cortex.gpu_wire import PriorityClass
-from argus_cortex.limits import BadInput, TooLarge, open_image
+from argus_cortex.limits import BadInput, TooLarge, open_image, read_file_capped
 from argus_cortex.wire import VersionError
 from PIL import Image, ImageOps
 
@@ -148,7 +149,7 @@ def pose_image(
         data, default_name = image, "upload"
     else:
         path = Path(image)
-        data, default_name = path.read_bytes(), path.name
+        data, default_name = read_file_capped(path, settings.max_upload_bytes, what="image"), path.name
     decoded = decode(data, settings)
     digest = hashlib.sha256(data).hexdigest()
     with gpu.lease(device or settings.device, priority=priority, coordinator=coordinator, caller="image"):
@@ -220,14 +221,17 @@ class _Plan:
 
 
 def _is_stale(image: Path, sidecar: Path, max_bytes: int) -> bool:
-    """Whether *sidecar* records other bytes than *image* now holds. A sidecar puppet cannot read (another
-    ``puppet_version`` major included), one whose own image is a same-stem sibling that is still there, or an image that
-    cannot be read within the byte cap is left as it is."""
+    """Whether *image* must go to :func:`_pose_one` again: *sidecar* records other bytes than it now holds, or it is over
+    the byte cap (:func:`_pose_one` then reports it and writes nothing). A sidecar puppet cannot read (another
+    ``puppet_version`` major included), one whose own image is a same-stem sibling that is still there, or one whose
+    image cannot be read is left as it is."""
     try:
         recorded = load_sidecar(sidecar)
         owner = image.with_name(PurePosixPath(recorded.image).name)
-        if (owner.name != image.name and owner.is_file()) or image.stat().st_size > max_bytes:
+        if owner.is_file() and not owner.samefile(image):
             return False
+        if image.stat().st_size > max_bytes:
+            return True
         return hashlib.sha256(image.read_bytes()).hexdigest() != recorded.image_sha256
     except (SidecarError, VersionError, OSError, ValueError):
         return False
@@ -268,7 +272,8 @@ def pose_folder(
     """Pose every image under *root* (a folder, or one image file) into sidecars, yielding an outcome per image.
 
     One GPU lease (on CUDA) is held across the run and handed back between images when the broker asks. At most
-    *max_images* images go through the estimator; the rest are skipped (``max_images``). With *fence*, an image
+    *max_images* images go through the estimator (one that fails before it does not count); the rest are skipped
+    (``max_images``). With *fence*, an image
     that resolves outside it (a symlink) is skipped (``outside_root``)."""
     settings = settings or Settings.from_env()
     root = Path(root)
@@ -289,46 +294,57 @@ def pose_folder(
                 plan.skip = SKIP_MAX_IMAGES
             yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
         return
-    run = 0
+    posed = unposed = 0
     with gpu.FolderLease(device or settings.device, priority=priority, coordinator=coordinator) as held:
         est = _resolve_estimator(settings, estimator, device)
         for plan in plans:
-            if plan.skip is None and max_images is not None and run >= max_images:
+            if plan.skip is None and max_images is not None and posed >= max_images:
                 plan.skip = SKIP_MAX_IMAGES
             if plan.skip is not None:
                 yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
                 continue
-            if run:
+            if posed or unposed:
                 held.checkpoint()
-            run += 1
-            yield _pose_one(plan, settings=settings, estimator=est, base=root if root.is_dir() else root.parent)
-            gpu.report_progress(held.handle, run, total)
+            outcome, reached = _pose_one(
+                plan, settings=settings, estimator=est, base=root if root.is_dir() else root.parent
+            )
+            # An image that never reaches the estimator leaves no sidecar, so it comes first again on the next call:
+            # counted against the cap, enough of them would stop every run before the rest of the folder.
+            posed += reached
+            unposed += not reached
+            yield outcome
+            done = posed + unposed
+            gpu.report_progress(held.handle, done, todo if max_images is None else min(todo, max_images + unposed))
 
 
-def _pose_one(plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estimator, base: Path) -> ImageOutcome:
+def _pose_one(
+    plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estimator, base: Path
+) -> tuple[ImageOutcome, bool]:
+    """The image's outcome, and whether it reached the estimator."""
     sidecar = sidecar_path(plan.path)
     if not os.access(sidecar.parent, os.W_OK):  # checked first: no point posing what cannot be kept
         detail = f"cannot write to {sidecar.parent.relative_to(base).as_posix()}: the folder is not writable"
         log.warning("sidecar_unwritable", image=plan.rel, error=detail)
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail)
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail), False
     try:
-        data = plan.path.read_bytes()
+        data = read_file_capped(plan.path, settings.max_upload_bytes, what="image")
         image = decode(data, settings)
     except TooLarge as exc:
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_TOO_LARGE, detail=str(exc))
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_TOO_LARGE, detail=str(exc)), False
     except (BadInput, OSError) as exc:
         log.warning("image_unreadable", image=plan.rel, error=str(exc))
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNREADABLE, detail=str(exc))
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNREADABLE, detail=str(exc)), False
     result = build_result(image, name=plan.rel, sha256=hashlib.sha256(data).hexdigest(), estimator=estimator)
     try:
         write_sidecar(result, sidecar)
     except OSError as exc:  # a directory in its place, a full disk, a read-only mount
         log.warning("sidecar_unwritable", image=plan.rel, error=str(exc))
         detail = f"the sidecar could not be written: {exc.strerror or type(exc).__name__}"
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail)
-    return ImageOutcome(
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail), True
+    written = ImageOutcome(
         image=plan.rel, status="written", people=len(result.people), sidecar=sidecar.relative_to(base).as_posix()
     )
+    return written, True
 
 
 def scan(root: str | os.PathLike[str], *, label: str | None = None, **kwargs: object) -> ScanSummary:
