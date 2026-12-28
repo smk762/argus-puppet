@@ -39,6 +39,21 @@ def test_puppet_reads_no_variable_outside_the_declared_list() -> None:
 
 
 def test_deploy_md_lists_exactly_the_declared_variables() -> None:
-    rows = set(re.findall(r"^\| `(ARGUS_\w+)` \|", (ROOT / "docs" / "deploy.md").read_text(encoding="utf-8"), re.M))
-    # Two suite names have no row of their own: the ARGUS_PUPPET_AGE_URL and ARGUS_GPU_BROKER_URL rows explain them.
-    assert rows == NAMES - {declared.CURATOR_URL.name, declared.PLAIN_HTTP_KEY_HOSTS.name}
+    """Every declared name has a deploy.md row, except ``declared.DOC_ROW_EXEMPT``.
+
+    That list is the only exemption: each pair is a suite name with no row of its own, and the row that explains it.
+    Deriving the subtraction from the list keeps a comment from exempting different variables, and a name whose
+    explaining row does not mention it is not exempt — missing documentation fails the check.
+    """
+    text = (ROOT / "docs" / "deploy.md").read_text(encoding="utf-8")
+    rows = {match.group(1): match.group(0) for match in re.finditer(r"^\| `(ARGUS_\w+)` \|.*$", text, re.M)}
+    assert hasattr(declared, "DOC_ROW_EXEMPT"), (
+        "doc-sync exemptions must be the reviewed declared.DOC_ROW_EXEMPT list, not a second set"
+    )
+    exempt = {setting.name for setting, _explained_by in declared.DOC_ROW_EXEMPT}
+    assert set(rows) == NAMES - exempt
+    for setting, explained_by in declared.DOC_ROW_EXEMPT:
+        assert explained_by.name in rows, f"{setting.name} is exempt only because {explained_by.name} documents it"
+        assert setting.name in rows[explained_by.name], (
+            f"{explained_by.name}'s row must explain {setting.name}; a silent exemption hides missing documentation"
+        )

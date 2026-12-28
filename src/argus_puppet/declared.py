@@ -241,4 +241,13 @@ GPU_LEASE_MAX_HOLD_S = Setting(
 )
 GPU_DEVICE = Setting("ARGUS_GPU_DEVICE", "Which card NVML probes for free VRAM.", example="0", section=_GPU)
 
+# Reviewed exemptions for the docs/deploy.md row check. Each suite name has no row of its own; the row of the
+# setting beside it explains that name (ARGUS_PUPPET_AGE_URL explains ARGUS_CURATOR_URL, ARGUS_GPU_BROKER_URL explains
+# ARGUS_PLAIN_HTTP_KEY_HOSTS). tests/test_declared.py subtracts exactly this list, so a comment and a second set cannot
+# exempt different variables.
+DOC_ROW_EXEMPT: tuple[tuple[Setting, Setting], ...] = (
+    (CURATOR_URL, AGE_URL),
+    (PLAIN_HTTP_KEY_HOSTS, GPU_BROKER_URL),
+)
+
 SETTINGS: tuple[Setting, ...] = tuple(value for value in list(vars().values()) if isinstance(value, Setting))
