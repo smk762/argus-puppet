@@ -365,8 +365,10 @@ from) and the pose `/pose` found in the generated image:
               "close": false, "mirrored": true, "unusable_reason": null}]}
 ```
 
-How the people are matched, what the distance is and what the default threshold means are in
-[conditioning.md](conditioning.md#checking-the-result-pose-adherence).
+`distance` is always the as-posed (unmirrored) distance and `adheres` compares as posed, never counting a mirror image
+as adhering (ADR-0005): in the example above, `mirrored: true` and `mirrored_distance: 0.0` explain why the pose
+failed (`distance: 0.41 > 0.25`, `adheres: false`). How the people are matched, what the distance is and what the
+default threshold means are in [conditioning.md](conditioning.md#checking-the-result-pose-adherence).
 
 | Status | When |
 |---|---|
