@@ -106,8 +106,8 @@ CORS_ORIGINS = _own(
 )
 TRUSTED_HOSTS = _own(
     "TRUSTED_HOSTS",
-    "Host names (no port), comma-separated, a page may be served from and still write to its own server. An IP\n"
-    "address and localhost need no entry.",
+    "Host names (no port), comma-separated, that requests may reach puppet by, and a page may be served from and\n"
+    "still write to its own server. An IP address, localhost, puppet and argus-puppet need no entry.",
     example="puppet.example",
     section=_SERVER,
 )

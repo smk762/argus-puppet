@@ -58,7 +58,7 @@ from typing import Any
 from argus_cortex.fs import PathRefused, is_within, safe_basename, safe_join
 from argus_cortex.gpu import GpuCoordinator, free_vram_mb
 from argus_cortex.limits import BadInput, TooLarge, read_body, read_upload
-from argus_cortex.server import WriteGuard, constant_refuse, cross_site_refuse
+from argus_cortex.server import HostGuard, WriteGuard, constant_refuse, cross_site_refuse
 from argus_cortex.service import install_health
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -150,9 +150,14 @@ class AppState:
         return estimator_mod.get_estimator(self.settings)
 
 
+# The names the suite's own callers reach puppet by on a container network: the argus.peer label and the compose services.
+# A single-label name has no public DNS record, so a page on another site cannot be rebound to it.
+OWN_HOSTS = ("puppet", "argus-puppet")
+
+
 def install_guards(app: FastAPI, settings: Settings) -> None:
-    """The write guards and CORS. A request meets CORS (outermost), then the read-only guard, then the origin guard:
-    Starlette puts the last middleware added outermost."""
+    """The guards and CORS. A request meets CORS (outermost), then the Host guard (reads included, against DNS
+    rebinding), then the read-only guard, then the origin guard: Starlette puts the last middleware added outermost."""
     wildcard = "*" in settings.cors_origins
     named = [o for o in settings.cors_origins if o != "*"]
     origin_refusal = cross_site_refuse(named, settings.trusted_hosts)
@@ -160,6 +165,7 @@ def install_guards(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(WriteGuard, refuse=origin_refusal)
     if settings.read_only:
         app.add_middleware(WriteGuard, refuse=constant_refuse(READ_ONLY_REFUSAL))
+    app.add_middleware(HostGuard, trusted_hosts=(*settings.trusted_hosts, *OWN_HOSTS))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"] if wildcard else named,

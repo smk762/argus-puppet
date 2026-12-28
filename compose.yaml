@@ -8,7 +8,7 @@
 #
 # Published on 127.0.0.1 only by default. There is no auth: reaching the port is host access. To serve the LAN, set
 # PUPPET_PUBLISH to an address behind your proxy, name the browser origins in ARGUS_PUPPET_CORS_ORIGINS and any DNS
-# names a page reaches puppet by in ARGUS_PUPPET_TRUSTED_HOSTS; consider ARGUS_PUPPET_READ_ONLY=1.
+# names anything reaches puppet by (other than puppet and argus-puppet) in ARGUS_PUPPET_TRUSTED_HOSTS; consider ARGUS_PUPPET_READ_ONLY=1.
 
 x-puppet: &puppet
   restart: unless-stopped

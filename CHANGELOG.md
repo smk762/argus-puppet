@@ -5,6 +5,12 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** every request, reads included, is refused with 403 `untrusted Host` unless its `Host` is an IP
+  address, `localhost`, `puppet`, `argus-puppet` or listed in `ARGUS_PUPPET_TRUSTED_HOSTS`. If callers or a reverse
+  proxy reach puppet by any other name, list it there.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added

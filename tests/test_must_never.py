@@ -8,6 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
 from conftest import FakeEstimator, asgi_request, draw_image, megabytes
 from fastapi.testclient import TestClient
 from starlette.routing import Route
@@ -113,7 +114,9 @@ def _app(tmp_path: Path, **changes):
     root = tmp_path / "data"
     (root / "set").mkdir(parents=True, exist_ok=True)
     (root / "set" / "a.png").write_bytes(draw_image())
-    settings = Settings(model_dir=tmp_path / "models", device="cpu", data_root=root, **changes)
+    settings = Settings(
+        model_dir=tmp_path / "models", device="cpu", data_root=root, trusted_hosts=("testserver",), **changes
+    )
     return create_app(settings, estimator=FakeEstimator()), root
 
 
@@ -152,7 +155,7 @@ def test_read_only_mode_refuses_every_unsafe_route(tmp_path) -> None:
 
 
 def test_the_guards_run_in_the_documented_order(tmp_path) -> None:
-    """CORS outermost (a refusal is readable cross-origin), then read-only, then the origin guard."""
+    """CORS outermost (a refusal is readable cross-origin), then the Host guard, read-only, then the origin guard."""
     app, _ = _app(tmp_path, read_only=True, cors_origins=("https://evil.example",))
     with TestClient(app) as client:
         reply = client.post("/stats", headers={**EVIL, "origin": "https://other.example"}, json={"path": "set"})
@@ -165,6 +168,25 @@ def test_the_guards_run_in_the_documented_order(tmp_path) -> None:
     with TestClient(app) as client:
         reply = client.post("/stats", headers=EVIL, json={"path": "set"})
         assert reply.status_code == 403 and reply.headers["access-control-allow-origin"] == "https://evil.example"
+        reply = client.post("/stats", headers={**EVIL, "host": "rebound.example"}, json={"path": "set"})
+        assert reply.json()["detail"] == "untrusted Host"  # before read-only, and readable cross-origin
+        assert reply.headers["access-control-allow-origin"] == "https://evil.example"
+
+
+@pytest.mark.parametrize("host", ["rebound.example", "rebound.example:8220", ""])
+def test_a_read_under_a_name_nobody_listed_is_refused(tmp_path, host) -> None:
+    """A page loaded from a DNS-rebound name sends that name as Host, on reads as much as writes."""
+    app, _ = _app(tmp_path)
+    with TestClient(app) as client:
+        reply = client.get("/health", headers={"host": host})
+    assert reply.status_code == 403 and reply.json() == {"detail": "untrusted Host"}
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:8220", "[::1]:8220", "localhost", "puppet:8220", "argus-puppet:8220"])
+def test_addresses_localhost_and_puppets_own_names_need_no_entry(tmp_path, host) -> None:
+    app, _ = _app(tmp_path)
+    with TestClient(app) as client:
+        assert client.get("/health", headers={"host": host}).status_code == 200
 
 
 def test_a_scan_path_escaping_the_data_root_is_refused(tmp_path) -> None:
