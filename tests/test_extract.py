@@ -414,10 +414,10 @@ def test_a_scan_keeps_a_sidecar_it_cannot_check(settings, tmp_path: Path) -> Non
 
 def test_a_scan_reports_a_posed_image_now_over_the_byte_cap(settings, fake, tmp_path) -> None:
     """Its bytes cannot be compared with the sidecar's hash, so it is not vouched for as ``exists``."""
-    image = _write(tmp_path / "a.png", draw_image())
+    image = _write(tmp_path / "a.png", draw_image() + bytes(2048))  # padded past the smallest cap
     extract.scan(tmp_path, settings=settings, estimator=fake)
     before = sidecar_path(image).read_bytes()
-    capped = dataclasses.replace(settings, max_upload_bytes=image.stat().st_size - 1)
+    capped = dataclasses.replace(settings, max_upload_bytes=1024)
 
     (outcome,) = extract.pose_folder(tmp_path, settings=capped, estimator=fake)
 
