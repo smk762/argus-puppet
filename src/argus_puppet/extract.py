@@ -226,7 +226,7 @@ def _is_stale(image: Path, sidecar: Path, max_bytes: int) -> bool:
     try:
         recorded = load_sidecar(sidecar)
         owner = image.with_name(PurePosixPath(recorded.image).name)
-        if (owner.name != image.name and owner.is_file()) or image.stat().st_size > max_bytes:
+        if (owner.is_file() and not owner.samefile(image)) or image.stat().st_size > max_bytes:
             return False
         return hashlib.sha256(image.read_bytes()).hexdigest() != recorded.image_sha256
     except (SidecarError, VersionError, OSError, ValueError):

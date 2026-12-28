@@ -436,3 +436,16 @@ def test_a_scan_keeps_a_sidecar_of_another_puppet_version_major(settings, tmp_pa
 
     assert summary.skipped == {"exists": 1} and summary.written == 0
     assert json.loads((root / "a.pose.json").read_text(encoding="utf-8")) == newer
+
+
+def test_a_sidecar_naming_its_image_in_another_case_still_goes_stale(settings, fake, tmp_path) -> None:
+    """On a case-insensitive filesystem the recorded name opens the image itself; a hard link stands in for that."""
+    image = _write(tmp_path / "portrait.png", draw_image())
+    extract.scan(tmp_path, settings=settings, estimator=fake)
+    sidecar = sidecar_path(image)
+    sidecar.write_text(sidecar.read_text().replace('"portrait.png"', '"Portrait.png"'))
+    if not (tmp_path / "Portrait.png").exists():
+        os.link(image, tmp_path / "Portrait.png")
+    image.write_bytes(draw_image(colour=(10, 200, 10)))
+    outcomes = list(extract.pose_folder(image, settings=settings, estimator=fake))
+    assert [o.status for o in outcomes] == ["written"]

@@ -5,6 +5,11 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ## [Unreleased]
 
+### Fixed
+
+- A sidecar that names its image in another letter case is checked for staleness again on a case-insensitive
+  filesystem.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
