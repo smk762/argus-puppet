@@ -73,7 +73,7 @@ $ argus-puppet pose [OPTIONS] {target}
 **Options**:
 
 * `-r, --recursive`: Include subfolders
-* `--overwrite`: Re-pose images that already have a sidecar
+* `--overwrite`: Re-pose every image, unchanged ones too
 * `--device <str>`: Where to run: auto, cpu, cuda (default: settings)
 * `--pose-model <str>`: Pose model registry name (default: settings)
 * `--detector <str>`: Person detector registry name (default: settings)
@@ -97,7 +97,7 @@ $ argus-puppet stats [OPTIONS] {folder}
 **Options**:
 
 * `--recursive / --no-recursive`: Include subfolders  [default: recursive]
-* `--extract`: Pose the images that have no sidecar yet, first
+* `--extract`: Pose new and changed images first
 * `--device <str>`: Where to run extraction: auto, cpu, cuda (default: settings)
 * `--min-joint-score <float>`: A joint is confident at or above this score [0.3]
 * `--min-usable-joints <int>`: Confident body joints a pose needs to count [8]
@@ -128,7 +128,7 @@ $ argus-puppet compare [OPTIONS] {outputs} {reference}
 
 * `--threshold <float>`: Close pose match distance, torso units [0.04]
 * `--recursive / --no-recursive`: Include subfolders  [default: recursive]
-* `--extract`: Pose images that have no sidecar yet, first
+* `--extract`: Pose new and changed images first
 * `--device <str>`: Where to run extraction: auto, cpu, cuda (default: settings)
 * `--min-joint-score <float>`: A joint is confident at or above this score [0.3]
 * `--min-usable-joints <int>`: Confident body joints a pose needs to count [8]
@@ -333,7 +333,7 @@ $ argus-puppet library build [OPTIONS] {folder}
 * `--created-from <str>`: Provenance note, e.g. &#x27;CC0 photos of adults&#x27;
 * `--seed <int>`: Seed for the --max-entries subset (default: deterministic)
 * `--recursive / --no-recursive`: Include subfolders  [default: recursive]
-* `--extract`: Pose the images that have no sidecar yet, first
+* `--extract`: Pose new and changed images first
 * `--age-check`: Send each source image to argus-curator (ARGUS_PUPPET_AGE_URL, else the suite-wide ARGUS_CURATOR_URL) and drop any frame where a face or body reads under 18, or that cannot be checked
 * `--device <str>`: Where to run extraction: auto, cpu, cuda (default: settings)
 * `--json`: Print the build counts as JSON

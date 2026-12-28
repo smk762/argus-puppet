@@ -37,5 +37,6 @@ The records below were backfilled from merged PRs, the epic (#1), `docs/` and IN
 | [0011](0011-build-sessions-from-the-hashed-bytes.md) | Build a model session from the bytes just hashed, and never trust a racy hash memo | proposed | 2026-11-21 |
 | [0012](0012-grow-the-wire-contract-by-additive-minors.md) | Grow the wire contract by additive minors, checked in as a schema | proposed | 2026-11-21 |
 | [0013](0013-keep-the-wire-models-in-argus-cortex.md) | Keep the wire models in argus-cortex, and re-export them from `models.py` | proposed | 2026-12-05 |
+| [0014](0014-guard-the-host-and-trust-puppets-own-names.md) | Refuse an unlisted Host on every request, and trust puppet's own container names | proposed | 2026-12-28 |
 
 `0000-template.md` is the template, not a decision.

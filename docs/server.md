@@ -155,7 +155,7 @@ that changes files.
 |---|---|---|
 | `path` | required | A folder, or one image, relative to `ARGUS_PUPPET_DATA_ROOT` |
 | `recursive` | `false` | Include subfolders |
-| `overwrite` | `false` | Re-pose images that already have a sidecar |
+| `overwrite` | `false` | Re-pose every image, including those whose sidecar still matches them |
 
 ```bash
 curl -s -X POST -H 'content-type: application/json' \
@@ -167,12 +167,12 @@ and one `ImageOutcome` per image. Images are `.jpg`, `.jpeg`, `.png` and `.webp`
 
 | Outcome reason | Status | Why |
 |---|---|---|
-| `exists` | skipped | A sidecar is already there, `overwrite` is false, and its `image_sha256` still matches the image (a sidecar that cannot be checked is kept too). An older sidecar (a wire 1.0 one, without `labels`) is kept as it is too: pass `overwrite` to re-pose it |
+| `exists` | skipped | A sidecar is already there, `overwrite` is false, and its `image_sha256` still matches the image (a sidecar that cannot be checked is kept too; an image now over the byte cap is `too_large` instead). An older sidecar (a wire 1.0 one, without `labels`) is kept the same way: pass `overwrite` to re-pose it |
 | `sidecar_collision` | skipped | Two images share a stem (`a.jpg`, `a.png`) and so a sidecar; only the first in sorted order is posed |
 | `max_images` | skipped | The run reached `ARGUS_PUPPET_MAX_SCAN_IMAGES` (default 2000) images; `truncated` is true. Call again to continue: posed images are then skipped as `exists`. An image that fails before it is posed (`unreadable`, `too_large`, a folder that is not writable) does not count |
 | `outside_root` | skipped | The image resolves outside the data root (a symlink) |
 | `unreadable` | failed | The file could not be read or decoded |
-| `too_large` | failed | Over the byte or pixel cap |
+| `too_large` | failed | Over the byte or pixel cap. A sidecar from an earlier run is left as it is |
 | `unwritable` | failed | The sidecar could not be written: its folder is not writable (the image is then not posed), or the write failed (a directory in its place, a full disk) |
 
 A failed image never stops the run. A missing model or a refused GPU lease does (503).
@@ -432,17 +432,22 @@ There is **no authentication**. Anyone who can reach the port can use every rout
 the host's models, its GPU time and, through the data root, its files. Keep the service on loopback (the default for
 both `serve` and `compose.yaml`) or behind a proxy you control.
 
-Three guards stand in front of the routes (a request meets the read-only guard before the origin guard):
+Four guards stand in front of the routes (a request meets the Host guard first, then the read-only guard, then the
+origin guard):
 
-1. **Origin guard.** Every state-changing request (every `POST` here) with a browser `Origin` header is refused with
+1. **Host guard.** Every request, reads included, is refused with 403 `untrusted Host` unless its `Host` is an IP
+   address, `localhost`, `puppet`, `argus-puppet`, or listed in `ARGUS_PUPPET_TRUSTED_HOSTS`. This stops a page that
+   points its own DNS name at puppet from reading it. A caller that reaches puppet by any other name (a host name, a
+   reverse proxy's forwarded `Host`) has to list it.
+2. **Origin guard.** Every state-changing request (every `POST` here) with a browser `Origin` header is refused with
    403 unless the origin is listed in `ARGUS_PUPPET_CORS_ORIGINS`, or the page is served from the same host and port
    and that host is an IP address, `localhost`, or listed in `ARGUS_PUPPET_TRUSTED_HOSTS`. This stops another
    website's page from driving the service through a visitor's browser. Clients that send no `Origin` (curl,
    server-to-server calls, the sibling packages) pass. A `*` in `ARGUS_PUPPET_CORS_ORIGINS` lets any page read
    answers but never write; name an origin to let a page post.
-2. **Read-only mode.** With `ARGUS_PUPPET_READ_ONLY=1` every `POST` is refused with 403, including `POST /pose`,
+3. **Read-only mode.** With `ARGUS_PUPPET_READ_ONLY=1` every `POST` is refused with 403, including `POST /pose`,
    `/stats`, `/compare`, `/render`, `/control` and `/adherence`, which write nothing. Only `GET /health` (and the OpenAPI pages) answer.
-3. **The data root.** Routes that take a path (`/pose/scan`, and `/stats` and `/compare` given a `path`) resolve it
+4. **The data root.** Routes that take a path (`/pose/scan`, and `/stats` and `/compare` given a `path`) resolve it
    under `ARGUS_PUPPET_DATA_ROOT` and refuse anything outside it, including `..` and absolute paths. Files that
    resolve outside the root through a symlink are skipped. With no data root these routes refuse every path (409).
    No route takes a URL to fetch.
@@ -460,7 +465,8 @@ depend on:
 |---|---|---|
 | `ARGUS_PUPPET_DATA_ROOT` | unset (path routes off) | `/pose/scan`, `path` sets |
 | `ARGUS_PUPPET_READ_ONLY` | off | every `POST` |
-| `ARGUS_PUPPET_CORS_ORIGINS`, `ARGUS_PUPPET_TRUSTED_HOSTS` | none | the origin guard |
+| `ARGUS_PUPPET_CORS_ORIGINS` | none | the origin guard |
+| `ARGUS_PUPPET_TRUSTED_HOSTS` | none | the Host and origin guards |
 | `ARGUS_PUPPET_MAX_UPLOAD_BYTES` | 52428800 (50 MiB) | `/pose`, and each image of a scan |
 | `ARGUS_PUPPET_MAX_PIXELS` | 40000000 | `/pose`, `/control`, scans, `/render` and `/control` canvases |
 | `ARGUS_PUPPET_MAX_PEOPLE` | 20 | people kept per image; people drawn by `/render`; people per pose of `/adherence` |

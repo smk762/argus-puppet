@@ -79,7 +79,7 @@ argus-puppet library build ~/datasets/example --out poses.library.json --created
 argus-puppet library sample poses.library.json -n 8 --render-dir batch --size 1024x1024
 ```
 
-Re-running `pose` skips images that already have a sidecar, so it is cheap to repeat. A set with fewer than two
+Re-running `pose` skips images whose sidecar still matches them, so it is cheap to repeat. A set with fewer than two
 usable poses scores diversity 0; measure sets of tens of images or more, and read `usable` and `comparable_share`
 before trusting the score (see [docs/metrics.md](docs/metrics.md#suggested-gate-for-proof)). Each unusable image
 says why (`items[].unusable_reason`, counted in `unusable_reasons`, e.g. `{"no_confident_shoulder": 3}`): a crop
