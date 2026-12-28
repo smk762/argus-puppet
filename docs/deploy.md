@@ -126,7 +126,7 @@ to the service's `environment:`.
 | `ARGUS_PUPPET_DATA_ROOT` | unset | The only root a caller-supplied path may fall under. Unset: `POST /pose/scan`, and `/stats` or `/compare` given a `path`, refuse (409) |
 | `ARGUS_PUPPET_READ_ONLY` | off | Refuse every state-changing request (see below) |
 | `ARGUS_PUPPET_CORS_ORIGINS` | none | Browser origins allowed to call the API, comma-separated |
-| `ARGUS_PUPPET_TRUSTED_HOSTS` | none | Host names (no port) a page may be served from and still write to its own server. IPs and `localhost` need none |
+| `ARGUS_PUPPET_TRUSTED_HOSTS` | none | Host names (no port) that requests may reach puppet by, and a page may be served from and still write to its own server. IPs, `localhost`, `puppet` and `argus-puppet` need none |
 | `ARGUS_PUPPET_MAX_UPLOAD_BYTES` | 52428800 (50 MiB) | Largest accepted upload |
 | `ARGUS_PUPPET_MAX_PIXELS` | 40000000 | Largest accepted image, in pixels |
 | `ARGUS_PUPPET_MAX_PEOPLE` | 20 | People kept per image, highest detector score first (1 to 500) |
@@ -186,6 +186,10 @@ that covers every `POST`, including `POST /pose` (which writes nothing), so only
 Independently of read-only mode, every unsafe request passes an origin guard: a page from another site is refused
 unless its origin is in `ARGUS_PUPPET_CORS_ORIGINS`, or its host is in `ARGUS_PUPPET_TRUSTED_HOSTS`. The full
 security model is in [server.md](server.md#security-model).
+
+Every request, reads included, also has to name puppet by an IP address, `localhost`, `puppet`, `argus-puppet` or a
+name in `ARGUS_PUPPET_TRUSTED_HOSTS` in its `Host` header. A reverse proxy or a caller using a host name needs that
+name listed.
 
 ## The data root
 

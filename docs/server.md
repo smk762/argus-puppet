@@ -432,17 +432,22 @@ There is **no authentication**. Anyone who can reach the port can use every rout
 the host's models, its GPU time and, through the data root, its files. Keep the service on loopback (the default for
 both `serve` and `compose.yaml`) or behind a proxy you control.
 
-Three guards stand in front of the routes (a request meets the read-only guard before the origin guard):
+Four guards stand in front of the routes (a request meets the Host guard first, then the read-only guard, then the
+origin guard):
 
-1. **Origin guard.** Every state-changing request (every `POST` here) with a browser `Origin` header is refused with
+1. **Host guard.** Every request, reads included, is refused with 403 `untrusted Host` unless its `Host` is an IP
+   address, `localhost`, `puppet`, `argus-puppet`, or listed in `ARGUS_PUPPET_TRUSTED_HOSTS`. This stops a page that
+   points its own DNS name at puppet from reading it. A caller that reaches puppet by any other name (a host name, a
+   reverse proxy's forwarded `Host`) has to list it.
+2. **Origin guard.** Every state-changing request (every `POST` here) with a browser `Origin` header is refused with
    403 unless the origin is listed in `ARGUS_PUPPET_CORS_ORIGINS`, or the page is served from the same host and port
    and that host is an IP address, `localhost`, or listed in `ARGUS_PUPPET_TRUSTED_HOSTS`. This stops another
    website's page from driving the service through a visitor's browser. Clients that send no `Origin` (curl,
    server-to-server calls, the sibling packages) pass. A `*` in `ARGUS_PUPPET_CORS_ORIGINS` lets any page read
    answers but never write; name an origin to let a page post.
-2. **Read-only mode.** With `ARGUS_PUPPET_READ_ONLY=1` every `POST` is refused with 403, including `POST /pose`,
+3. **Read-only mode.** With `ARGUS_PUPPET_READ_ONLY=1` every `POST` is refused with 403, including `POST /pose`,
    `/stats`, `/compare`, `/render`, `/control` and `/adherence`, which write nothing. Only `GET /health` (and the OpenAPI pages) answer.
-3. **The data root.** Routes that take a path (`/pose/scan`, and `/stats` and `/compare` given a `path`) resolve it
+4. **The data root.** Routes that take a path (`/pose/scan`, and `/stats` and `/compare` given a `path`) resolve it
    under `ARGUS_PUPPET_DATA_ROOT` and refuse anything outside it, including `..` and absolute paths. Files that
    resolve outside the root through a symlink are skipped. With no data root these routes refuse every path (409).
    No route takes a URL to fetch.
@@ -460,7 +465,8 @@ depend on:
 |---|---|---|
 | `ARGUS_PUPPET_DATA_ROOT` | unset (path routes off) | `/pose/scan`, `path` sets |
 | `ARGUS_PUPPET_READ_ONLY` | off | every `POST` |
-| `ARGUS_PUPPET_CORS_ORIGINS`, `ARGUS_PUPPET_TRUSTED_HOSTS` | none | the origin guard |
+| `ARGUS_PUPPET_CORS_ORIGINS` | none | the origin guard |
+| `ARGUS_PUPPET_TRUSTED_HOSTS` | none | the Host and origin guards |
 | `ARGUS_PUPPET_MAX_UPLOAD_BYTES` | 52428800 (50 MiB) | `/pose`, and each image of a scan |
 | `ARGUS_PUPPET_MAX_PIXELS` | 40000000 | `/pose`, `/control`, scans, `/render` and `/control` canvases |
 | `ARGUS_PUPPET_MAX_PEOPLE` | 20 | people kept per image; people drawn by `/render`; people per pose of `/adherence` |

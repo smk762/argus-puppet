@@ -235,7 +235,7 @@ def asgi_request(
         "raw_path": raw_path.encode(),
         "query_string": query.encode(),
         "root_path": "",
-        "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+        "headers": [(k.lower().encode(), v.encode()) for k, v in {"host": "testserver", **(headers or {})}.items()],
         "client": ("127.0.0.1", 50000),
         "server": ("127.0.0.1", 80),
     }
@@ -253,7 +253,8 @@ def megabytes(n: int, head: bytes = b"", tail: bytes = b"") -> Iterator[bytes]:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(model_dir=tmp_path / "models", device="cpu")
+    # "testserver" is the Host Starlette's TestClient sends; the Host guard refuses a name nobody listed.
+    return Settings(model_dir=tmp_path / "models", device="cpu", trusted_hosts=("testserver",))
 
 
 def fake_ort(monkeypatch, available=("CPUExecutionProvider",), *, drops_cuda: bool = False):
