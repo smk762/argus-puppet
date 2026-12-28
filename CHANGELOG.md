@@ -15,6 +15,12 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 - A scan reports an already posed image that is now over the byte cap as `too_large`, not `exists`. Its sidecar is left
   as it is.
 
+### Changed
+
+- **Breaking:** every request, reads included, is refused with 403 `untrusted Host` unless its `Host` is an IP
+  address, `localhost`, `puppet`, `argus-puppet` or listed in `ARGUS_PUPPET_TRUSTED_HOSTS`. If callers or a reverse
+  proxy reach puppet by any other name, list it there.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
