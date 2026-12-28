@@ -38,6 +38,16 @@ def test_puppet_reads_no_variable_outside_the_declared_list() -> None:
     assert not found, f"read these through argus_puppet.declared: {found}"
 
 
+def _mentions(row: str, name: str) -> bool:
+    """Whether *row* names the variable *name* itself: a longer name that starts with it does not count."""
+    return f"`{name}`" in row
+
+
+def test_a_longer_name_does_not_count_as_a_mention() -> None:
+    assert not _mentions("| `ARGUS_CACHE_DIR` | where `ARGUS_CACHE_DIR_OLD` went |", "ARGUS_CACHE")
+    assert _mentions("| `ARGUS_CACHE_DIR` | unset: `ARGUS_CACHE` is used |", "ARGUS_CACHE")
+
+
 def test_deploy_md_lists_exactly_the_declared_variables() -> None:
     """Every declared name has a deploy.md row, except ``declared.DOC_ROW_EXEMPT``.
 
@@ -54,6 +64,6 @@ def test_deploy_md_lists_exactly_the_declared_variables() -> None:
     assert set(rows) == NAMES - exempt
     for setting, explained_by in declared.DOC_ROW_EXEMPT:
         assert explained_by.name in rows, f"{setting.name} is exempt only because {explained_by.name} documents it"
-        assert setting.name in rows[explained_by.name], (
+        assert _mentions(rows[explained_by.name], setting.name), (
             f"{explained_by.name}'s row must explain {setting.name}; a silent exemption hides missing documentation"
         )
