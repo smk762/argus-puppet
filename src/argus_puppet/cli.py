@@ -110,7 +110,7 @@ def schema(
 def pose(
     target: Path = Argument(..., help="A folder of images, or one image file", exists=True),
     recursive: bool = Option(False, "--recursive", "-r", help="Include subfolders"),
-    overwrite: bool = Option(False, "--overwrite", help="Re-pose images that already have a sidecar"),
+    overwrite: bool = Option(False, "--overwrite", help="Re-pose every image, unchanged ones too"),
     device: str | None = Option(None, "--device", help=f"Where to run: {', '.join(DEVICES)} (default: settings)"),
     pose_model: str | None = Option(None, "--pose-model", help="Pose model registry name (default: settings)"),
     detector: str | None = Option(None, "--detector", help="Person detector registry name (default: settings)"),
@@ -181,7 +181,7 @@ def _gpu_errors() -> Iterator[None]:
 
 
 def _run_extraction(folder: Path, *, recursive: bool, settings: Settings) -> None:
-    """Pose the images under *folder* that have no sidecar yet (``argus-puppet pose`` without ``--overwrite``)."""
+    """Pose the images under *folder* that are new or changed (``argus-puppet pose`` without ``--overwrite``)."""
     from argus_puppet import extract
 
     with _gpu_errors():
@@ -259,7 +259,7 @@ def _bar(n: int, total: int, width: int = 20) -> str:
 def stats(
     folder: Path = Argument(..., help="A folder of images with <stem>.pose.json sidecars"),
     recursive: bool = Option(True, "--recursive/--no-recursive", help="Include subfolders"),
-    run_extract: bool = Option(False, "--extract", help="Pose the images that have no sidecar yet, first"),
+    run_extract: bool = Option(False, "--extract", help="Pose new and changed images first"),
     device: str | None = Option(None, "--device", help=DEVICE_HELP),
     min_joint_score: float | None = MIN_JOINT_SCORE,
     min_usable_joints: int | None = MIN_USABLE_JOINTS,
@@ -349,7 +349,7 @@ def compare(
     reference: Path = Argument(..., help="Folder of reference (training) images' sidecars"),
     threshold: float | None = Option(None, "--threshold", help="Close pose match distance, torso units [0.04]"),
     recursive: bool = Option(True, "--recursive/--no-recursive", help="Include subfolders"),
-    run_extract: bool = Option(False, "--extract", help="Pose images that have no sidecar yet, first"),
+    run_extract: bool = Option(False, "--extract", help="Pose new and changed images first"),
     device: str | None = Option(None, "--device", help=DEVICE_HELP),
     min_joint_score: float | None = MIN_JOINT_SCORE,
     min_usable_joints: int | None = MIN_USABLE_JOINTS,
@@ -666,7 +666,7 @@ def library_build(
     created_from: str = Option("", "--created-from", help="Provenance note, e.g. 'CC0 photos of adults'"),
     seed: int | None = Option(None, "--seed", help="Seed for the --max-entries subset (default: deterministic)"),
     recursive: bool = Option(True, "--recursive/--no-recursive", help="Include subfolders"),
-    run_extract: bool = Option(False, "--extract", help="Pose the images that have no sidecar yet, first"),
+    run_extract: bool = Option(False, "--extract", help="Pose new and changed images first"),
     age_check: bool = Option(
         False,
         "--age-check",

@@ -5,8 +5,9 @@
 * :func:`pose_folder` walks a folder (or one file) in sorted order and yields one
   :class:`~argus_puppet.models.ImageOutcome` per image,
   writing each sidecar atomically (temp file + ``os.replace``, sorted keys). An existing sidecar is kept unless
-  ``overwrite`` or the image's bytes no longer match its ``image_sha256`` (a sidecar written by an older version, e.g. a puppet_version 1.0 one without ``PersonPose.labels``,
-  is kept as it is: pass ``overwrite`` to re-pose it); two images sharing a stem (``a.jpg`` + ``a.png``) would share
+  ``overwrite``, or the image's bytes no longer match its ``image_sha256`` (an image now over the byte cap cannot be
+  compared: it is ``too_large`` and its sidecar is left alone). A sidecar written by an older version, e.g. a
+  puppet_version 1.0 one without ``PersonPose.labels``, is kept too while its image is unchanged. Two images sharing a stem (``a.jpg`` + ``a.png``) would share
   a sidecar, so only the first in sorted order is posed and the other is skipped (``sidecar_collision``). An
   unreadable image, or a sidecar that cannot be written (``unwritable``: an image in a folder that cannot take a file
   is not posed at all), is reported, never fatal; a model that cannot run or a GPU lease that is not granted stops
@@ -220,14 +221,17 @@ class _Plan:
 
 
 def _is_stale(image: Path, sidecar: Path, max_bytes: int) -> bool:
-    """Whether *sidecar* records other bytes than *image* now holds. A sidecar puppet cannot read (another
-    ``puppet_version`` major included), one whose own image is a same-stem sibling that is still there, or an image that
-    cannot be read within the byte cap is left as it is."""
+    """Whether *image* must go to :func:`_pose_one` again: *sidecar* records other bytes than it now holds, or it is over
+    the byte cap (:func:`_pose_one` then reports it and writes nothing). A sidecar puppet cannot read (another
+    ``puppet_version`` major included), one whose own image is a same-stem sibling that is still there, or one whose
+    image cannot be read is left as it is."""
     try:
         recorded = load_sidecar(sidecar)
         owner = image.with_name(PurePosixPath(recorded.image).name)
-        if (owner.is_file() and not owner.samefile(image)) or image.stat().st_size > max_bytes:
+        if owner.is_file() and not owner.samefile(image):
             return False
+        if image.stat().st_size > max_bytes:
+            return True
         return hashlib.sha256(image.read_bytes()).hexdigest() != recorded.image_sha256
     except (SidecarError, VersionError, OSError, ValueError):
         return False
