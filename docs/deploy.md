@@ -132,7 +132,7 @@ to the service's `environment:`.
 | `ARGUS_PUPPET_MAX_PEOPLE` | 20 | People kept per image, highest detector score first (1 to 500) |
 | `ARGUS_PUPPET_DET_THRESHOLD` | 0.3 | Person-detector score threshold |
 | `ARGUS_PUPPET_NMS_IOU` | 0.45 | Detector non-maximum-suppression IoU |
-| `ARGUS_PUPPET_MAX_SCAN_IMAGES` | 2000 | Images one `POST /pose/scan` processes. The rest are skipped |
+| `ARGUS_PUPPET_MAX_SCAN_IMAGES` | 2000 | Images one `POST /pose/scan` poses. The rest are skipped |
 | `ARGUS_PUPPET_POSE_CONCURRENCY` | 2 | `POST /pose` calls in flight at once, and separately `POST /stats`, `/compare` and `/render` calls together (1 to 64). Past it a call gets 503 with `Retry-After` |
 | `ARGUS_PUPPET_MAX_SET_RESULTS` | 5000 | Poses in one set of `POST /stats` or `/compare` (the distance matrix grows with the square). Past it: 413 |
 | `ARGUS_PUPPET_MAX_JSON_BYTES` | 134217728 (128 MiB) | Largest JSON body `POST /stats` and `/compare` accept (`/render` takes at most 4 MiB), and with it the people one body may carry (this / 2048). Past it: 413 |

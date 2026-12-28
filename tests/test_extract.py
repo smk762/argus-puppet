@@ -471,3 +471,12 @@ def test_an_oversized_file_is_refused_without_being_read_into_memory(settings, f
     finally:
         tracemalloc.stop()
     assert peak < 20 * 1024 * 1024
+
+
+def test_images_that_cannot_be_posed_do_not_use_up_the_cap(settings, fake, tmp_path) -> None:
+    """They leave no sidecar, so a capped run that counted them would stop at the same place every time."""
+    _write(tmp_path / "a.png", b"not an image")
+    _write(tmp_path / "b.png", draw_image())
+    _write(tmp_path / "c.png", draw_image())
+    outcomes = list(extract.pose_folder(tmp_path, settings=settings, estimator=fake, max_images=1))
+    assert [o.reason or o.status for o in outcomes] == ["unreadable", "written", "max_images"]

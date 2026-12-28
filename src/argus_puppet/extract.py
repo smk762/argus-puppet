@@ -268,7 +268,8 @@ def pose_folder(
     """Pose every image under *root* (a folder, or one image file) into sidecars, yielding an outcome per image.
 
     One GPU lease (on CUDA) is held across the run and handed back between images when the broker asks. At most
-    *max_images* images go through the estimator; the rest are skipped (``max_images``). With *fence*, an image
+    *max_images* images go through the estimator (one that fails before it does not count); the rest are skipped
+    (``max_images``). With *fence*, an image
     that resolves outside it (a symlink) is skipped (``outside_root``)."""
     settings = settings or Settings.from_env()
     root = Path(root)
@@ -289,46 +290,57 @@ def pose_folder(
                 plan.skip = SKIP_MAX_IMAGES
             yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
         return
-    run = 0
+    posed = unposed = 0
     with gpu.FolderLease(device or settings.device, priority=priority, coordinator=coordinator) as held:
         est = _resolve_estimator(settings, estimator, device)
         for plan in plans:
-            if plan.skip is None and max_images is not None and run >= max_images:
+            if plan.skip is None and max_images is not None and posed >= max_images:
                 plan.skip = SKIP_MAX_IMAGES
             if plan.skip is not None:
                 yield ImageOutcome(image=plan.rel, status="skipped", reason=plan.skip)
                 continue
-            if run:
+            if posed or unposed:
                 held.checkpoint()
-            run += 1
-            yield _pose_one(plan, settings=settings, estimator=est, base=root if root.is_dir() else root.parent)
-            gpu.report_progress(held.handle, run, total)
+            outcome, reached = _pose_one(
+                plan, settings=settings, estimator=est, base=root if root.is_dir() else root.parent
+            )
+            # An image that never reaches the estimator leaves no sidecar, so it comes first again on the next call:
+            # counted against the cap, enough of them would stop every run before the rest of the folder.
+            posed += reached
+            unposed += not reached
+            yield outcome
+            done = posed + unposed
+            gpu.report_progress(held.handle, done, todo if max_images is None else min(todo, max_images + unposed))
 
 
-def _pose_one(plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estimator, base: Path) -> ImageOutcome:
+def _pose_one(
+    plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estimator, base: Path
+) -> tuple[ImageOutcome, bool]:
+    """The image's outcome, and whether it reached the estimator."""
     sidecar = sidecar_path(plan.path)
     if not os.access(sidecar.parent, os.W_OK):  # checked first: no point posing what cannot be kept
         detail = f"cannot write to {sidecar.parent.relative_to(base).as_posix()}: the folder is not writable"
         log.warning("sidecar_unwritable", image=plan.rel, error=detail)
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail)
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail), False
     try:
         data = read_file_capped(plan.path, settings.max_upload_bytes, what="image")
         image = decode(data, settings)
     except TooLarge as exc:
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_TOO_LARGE, detail=str(exc))
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_TOO_LARGE, detail=str(exc)), False
     except (BadInput, OSError) as exc:
         log.warning("image_unreadable", image=plan.rel, error=str(exc))
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNREADABLE, detail=str(exc))
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNREADABLE, detail=str(exc)), False
     result = build_result(image, name=plan.rel, sha256=hashlib.sha256(data).hexdigest(), estimator=estimator)
     try:
         write_sidecar(result, sidecar)
     except OSError as exc:  # a directory in its place, a full disk, a read-only mount
         log.warning("sidecar_unwritable", image=plan.rel, error=str(exc))
         detail = f"the sidecar could not be written: {exc.strerror or type(exc).__name__}"
-        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail)
-    return ImageOutcome(
+        return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail), True
+    written = ImageOutcome(
         image=plan.rel, status="written", people=len(result.people), sidecar=sidecar.relative_to(base).as_posix()
     )
+    return written, True
 
 
 def scan(root: str | os.PathLike[str], *, label: str | None = None, **kwargs: object) -> ScanSummary:
