@@ -32,7 +32,7 @@ import structlog
 from argus_cortex.fs import is_within, write_atomic
 from argus_cortex.gpu import GpuCoordinator
 from argus_cortex.gpu_wire import PriorityClass
-from argus_cortex.limits import BadInput, TooLarge, open_image
+from argus_cortex.limits import BadInput, TooLarge, open_image, read_file_capped
 from argus_cortex.wire import VersionError
 from PIL import Image, ImageOps
 
@@ -148,7 +148,7 @@ def pose_image(
         data, default_name = image, "upload"
     else:
         path = Path(image)
-        data, default_name = path.read_bytes(), path.name
+        data, default_name = read_file_capped(path, settings.max_upload_bytes, what="image"), path.name
     decoded = decode(data, settings)
     digest = hashlib.sha256(data).hexdigest()
     with gpu.lease(device or settings.device, priority=priority, coordinator=coordinator, caller="image"):
@@ -312,7 +312,7 @@ def _pose_one(plan: _Plan, *, settings: Settings, estimator: estimator_mod.Estim
         log.warning("sidecar_unwritable", image=plan.rel, error=detail)
         return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNWRITABLE, detail=detail)
     try:
-        data = plan.path.read_bytes()
+        data = read_file_capped(plan.path, settings.max_upload_bytes, what="image")
         image = decode(data, settings)
     except TooLarge as exc:
         return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_TOO_LARGE, detail=str(exc))

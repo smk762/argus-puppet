@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
 import os
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -449,3 +451,23 @@ def test_a_sidecar_naming_its_image_in_another_case_still_goes_stale(settings, f
     image.write_bytes(draw_image(colour=(10, 200, 10)))
     outcomes = list(extract.pose_folder(image, settings=settings, estimator=fake))
     assert [o.status for o in outcomes] == ["written"]
+
+
+@pytest.mark.parametrize("way", ["folder", "path"])
+def test_an_oversized_file_is_refused_without_being_read_into_memory(settings, fake, tmp_path, way) -> None:
+    big = tmp_path / "big.png"
+    with big.open("wb") as fh:
+        fh.truncate(200 * 1024 * 1024)  # sparse: no disk is used
+    capped = dataclasses.replace(settings, max_upload_bytes=1024)
+    tracemalloc.start()
+    try:
+        if way == "folder":
+            (outcome,) = extract.pose_folder(tmp_path, settings=capped, estimator=fake)
+            assert outcome.reason == extract.FAIL_TOO_LARGE
+        else:
+            with pytest.raises(TooLarge):
+                extract.pose_image(big, settings=capped, estimator=fake)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 20 * 1024 * 1024

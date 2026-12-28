@@ -9,6 +9,7 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 - A sidecar that names its image in another letter case is checked for staleness again on a case-insensitive
   filesystem.
+- A file over `ARGUS_PUPPET_MAX_UPLOAD_BYTES` is refused without first being read whole into memory.
 
 ## [0.6.0] - 2026-12-27
 
