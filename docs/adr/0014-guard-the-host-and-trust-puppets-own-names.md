@@ -7,14 +7,14 @@ superseded-by: []
 tags: [security, server]
 ---
 
-# 0014. Refuse an unlisted Host on every request, and trust puppet's own container names
+# 0014. Refuse an unlisted Host on every request, and trust puppet's own peer and service names
 
 ## Context and problem
 
 The origin guard covers state-changing requests only. A page loaded from a DNS-rebound name could still read a puppet
 bound on loopback or a LAN address. SUITE.md names `argus_cortex.server.HostGuard` as the guard for this (#59).
 `HostGuard` accepts an IP address, `localhost` and listed names, so on its own it would refuse the suite's callers,
-which reach puppet by its container name (`compose.yaml`, the `argus.peer` label).
+which reach puppet by its peer or service name (`compose.yaml`, the `argus.peer` label).
 
 ## Decision drivers
 
@@ -24,8 +24,8 @@ which reach puppet by its container name (`compose.yaml`, the `argus.peer` label
 ## Considered options
 
 1. **`HostGuard`, trusting `ARGUS_PUPPET_TRUSTED_HOSTS` plus `puppet` and `argus-puppet`.** Chosen.
-2. **`HostGuard` with the listed names only.** Rejected: every peer call by container name would get 403 until each
-   host was configured.
+2. **`HostGuard` with the listed names only.** Rejected: every peer call by peer or service name would get 403 until
+   each host was configured.
 
 ## Decision
 
@@ -34,9 +34,10 @@ which reach puppet by its container name (`compose.yaml`, the `argus.peer` label
 
 ## Consequences
 
-- Good: a rebound name reads nothing. A single-label container name has no public DNS record to rebind.
-- Bad: a caller or proxy using another name gets 403 until the name is listed. A compose service renamed by an
-  operator needs listing too.
+- Good: a rebound public name reads nothing. A single-label name has no public DNS record to rebind.
+- Bad: a caller or proxy using another name (including a generated container name such as `<project>-puppet-1`, or a
+  renamed compose service) gets 403 until the name is listed. A local resolver can still answer for a single-label
+  name, and `puppet` and `argus-puppet` are trusted for the Host check outside a container network too.
 
 ## When to revisit
 
