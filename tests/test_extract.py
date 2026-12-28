@@ -458,7 +458,10 @@ def test_a_sidecar_naming_its_image_in_another_case_still_goes_stale(settings, f
     image = _write(tmp_path / "portrait.png", draw_image())
     extract.scan(tmp_path, settings=settings, estimator=fake)
     sidecar = sidecar_path(image)
-    sidecar.write_text(sidecar.read_text().replace('"portrait.png"', '"Portrait.png"'))
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
+    assert payload["image"] == "portrait.png"
+    payload["image"] = "Portrait.png"
+    sidecar.write_text(json.dumps(payload), encoding="utf-8")
     if not (tmp_path / "Portrait.png").exists():
         os.link(image, tmp_path / "Portrait.png")
     image.write_bytes(draw_image(colour=(10, 200, 10)))
