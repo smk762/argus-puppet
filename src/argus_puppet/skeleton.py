@@ -71,7 +71,6 @@ FACE = slice(23, 91)
 LEFT_HAND = slice(91, 112)
 RIGHT_HAND = slice(112, 133)
 HAND_SIZE = 21
-FACE_SIZE = 68
 
 # The part names are the keys of models.PersonPose's per-part scores (the wire's POSE_PARTS; tests/test_models.py).
 PARTS: dict[str, slice] = {

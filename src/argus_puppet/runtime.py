@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
+from argus_cortex.hashing import sha256_hex
 
 from argus_puppet import registry
 from argus_puppet.config import Settings
@@ -286,7 +287,7 @@ def read_model(settings: Settings, name: str) -> bytes:
         raise ModelUnavailable(f"Model {name} at {path} could not be read: {exc.strerror or exc}.") from exc
     if len(data) != pinned.bytes:
         raise ModelUnavailable(f"Model {name} at {path} is not the pinned {pinned.bytes} bytes.")
-    digest = hashlib.sha256(data).hexdigest()
+    digest = sha256_hex(data)
     if digest != pinned.sha256:
         raise ModelUnavailable(f"Model {name} at {path} does not match its pinned SHA-256 (got {digest[:12]}...).")
     return data

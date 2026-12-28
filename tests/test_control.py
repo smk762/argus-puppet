@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import io
+import os
 
 import pytest
 from argus_cortex.limits import BadInput, TooLarge
@@ -11,6 +12,7 @@ from conftest import FakeEstimator, draw_image, person
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from argus_puppet import cli
 from argus_puppet.extract import NobodyFound, control_image, pose_image
 from argus_puppet.models import RenderOptions
 from argus_puppet.render import render_png
@@ -164,3 +166,17 @@ def test_control_options_turn_a_model_level_error_into_a_400(monkeypatch) -> Non
     with pytest.raises(HTTPException) as raised:
         app_mod.control_options(None, 64, 64, None, False, None, None)
     assert raised.value.status_code == 400 and raised.value.detail.startswith("options: ")
+
+
+def test_a_failed_output_write_leaves_the_earlier_file_whole(tmp_path, monkeypatch) -> None:
+    out = tmp_path / "doc.json"
+    out.write_text("earlier\n", encoding="utf-8")
+
+    def refuse(*args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", refuse)
+    with pytest.raises(OSError, match="disk full"):
+        cli._write_json(out, "new")
+    assert out.read_text(encoding="utf-8") == "earlier\n"
+    assert list(tmp_path.iterdir()) == [out]

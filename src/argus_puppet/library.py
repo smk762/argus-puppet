@@ -19,7 +19,6 @@ read or no longer matches its pose's SHA-256) is excluded too.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from collections.abc import Callable, Iterable, Sequence
@@ -30,6 +29,7 @@ from typing import Literal
 import numpy as np
 import structlog
 from argus_cortex.fs import write_atomic
+from argus_cortex.hashing import sha256_hex
 from PIL import Image
 
 from argus_puppet.age import ADULT_AGE, AgeEstimator, AgeUnavailable
@@ -113,7 +113,7 @@ def entry_id(source_sha256: str, keypoints: np.ndarray) -> str:
     """A stable, content-derived entry id: the source image hash prefix, then a hash of the keypoints (rounded to
     0.01 px so float noise does not change it). Matches ``PoseLibraryEntry.id``'s pattern."""
     kp = np.round(np.asarray(keypoints, dtype=np.float64), 2) + 0.0  # + 0.0 folds -0.0 into 0.0
-    digest = hashlib.sha256(json.dumps(kp.tolist(), separators=(",", ":")).encode()).hexdigest()
+    digest = sha256_hex(json.dumps(kp.tolist(), separators=(",", ":")).encode())
     return f"{source_sha256[:16]}-{digest[:8]}"
 
 
@@ -183,7 +183,7 @@ def _age_verdict(gate: AgeGate, result: PoseResult) -> str | None:
         data = gate.load_image(result)
     except (OSError, LookupError) as exc:
         return f"unchecked: the image could not be read ({exc})"
-    if hashlib.sha256(data).hexdigest() != result.image_sha256:
+    if sha256_hex(data) != result.image_sha256:
         return "unchecked: the image no longer matches its pose's SHA-256"
     try:
         youngest = gate.estimator.min_age(data)

@@ -22,7 +22,6 @@ EXIF orientation applied: keypoints are in the oriented image's pixels.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from collections.abc import Iterator, Sequence
@@ -33,6 +32,7 @@ import structlog
 from argus_cortex.fs import is_within, write_atomic
 from argus_cortex.gpu import GpuCoordinator
 from argus_cortex.gpu_wire import PriorityClass
+from argus_cortex.hashing import sha256_hex
 from argus_cortex.limits import BadInput, TooLarge, open_image, read_file_capped
 from argus_cortex.wire import VersionError
 from PIL import Image, ImageOps
@@ -151,7 +151,7 @@ def pose_image(
         path = Path(image)
         data, default_name = read_file_capped(path, settings.max_upload_bytes, what="image"), path.name
     decoded = decode(data, settings)
-    digest = hashlib.sha256(data).hexdigest()
+    digest = sha256_hex(data)
     with gpu.lease(device or settings.device, priority=priority, coordinator=coordinator, caller="image"):
         est = _resolve_estimator(settings, estimator, device)
         return build_result(decoded, name=name or default_name, sha256=digest, estimator=est, face_hint=face_hint)
@@ -232,7 +232,7 @@ def _is_stale(image: Path, sidecar: Path, max_bytes: int) -> bool:
             return False
         if image.stat().st_size > max_bytes:
             return True
-        return hashlib.sha256(image.read_bytes()).hexdigest() != recorded.image_sha256
+        return sha256_hex(image.read_bytes()) != recorded.image_sha256
     except (SidecarError, VersionError, OSError, ValueError):
         return False
 
@@ -334,7 +334,7 @@ def _pose_one(
     except (BadInput, OSError) as exc:
         log.warning("image_unreadable", image=plan.rel, error=str(exc))
         return ImageOutcome(image=plan.rel, status="failed", reason=FAIL_UNREADABLE, detail=str(exc)), False
-    result = build_result(image, name=plan.rel, sha256=hashlib.sha256(data).hexdigest(), estimator=estimator)
+    result = build_result(image, name=plan.rel, sha256=sha256_hex(data), estimator=estimator)
     try:
         write_sidecar(result, sidecar)
     except OSError as exc:  # a directory in its place, a full disk, a read-only mount
