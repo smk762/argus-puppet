@@ -14,13 +14,19 @@
   "cortex-copy",
   "cortex-fs-copy",
   "cortex-private-import",
+  "cortex-read-copy",
   "cortex-util-copy",
+  "credential-plain-http",
   "data-path-join",
   "dockerfile-user-copy",
   "entrypoints-on-top",
   "handler-scans-all",
   "handrolled-health",
+  "http-middleware",
+  "inline-atomic-write",
+  "insightface-import",
   "inter-path-join",
+  "jsonl-splitlines",
   "missing-timeout",
   "model-call-bypass",
   "peer-url-fallback",
@@ -46,12 +52,6 @@
    "rule": "entrypoints-on-top",
    "path": "src/argus_puppet/cli.py",
    "text": "\"\"\"The ``argus-puppet`` command (the ``[cli]`` extra).",
-   "count": 1
-  },
-  {
-   "rule": "inter-path-join",
-   "path": "src/argus_puppet/config.py",
-   "text": "return self.model_dir / registry.get(name).filename",
    "count": 1
   }
  ]
