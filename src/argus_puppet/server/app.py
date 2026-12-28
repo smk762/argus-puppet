@@ -150,8 +150,10 @@ class AppState:
         return estimator_mod.get_estimator(self.settings)
 
 
-# The names the suite's own callers reach puppet by on a container network: the argus.peer label and the compose services.
-# A single-label name has no public DNS record, so a page on another site cannot be rebound to it.
+# The peer and compose service names the suite's own callers reach puppet by on a container network (generated
+# container names like <project>-puppet-1 still need ARGUS_PUPPET_TRUSTED_HOSTS). A single-label name has no public
+# DNS record to rebind, though a local resolver can answer for one, and these two names are trusted for the Host
+# check outside a container network too.
 OWN_HOSTS = ("puppet", "argus-puppet")
 
 

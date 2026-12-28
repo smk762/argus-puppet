@@ -89,8 +89,9 @@ class Settings:
     data_root: Path | None = None
     read_only: bool = False
     cors_origins: tuple[str, ...] = field(default_factory=tuple)
-    # Host names (no port) a page may be served from and still write to its own server. An IP address and
-    # localhost need no entry (argus_cortex.server.cross_site_refuse).
+    # Host names (no port) requests may reach puppet by (HostGuard) and a page may be served from and still write
+    # to its own server (cross_site_refuse). An IP address and localhost need no entry; OWN_HOSTS exempts puppet
+    # and argus-puppet from HostGuard only.
     trusted_hosts: tuple[str, ...] = field(default_factory=tuple)
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
     max_pixels: int = DEFAULT_MAX_PIXELS

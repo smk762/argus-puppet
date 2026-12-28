@@ -189,6 +189,19 @@ def test_addresses_localhost_and_puppets_own_names_need_no_entry(tmp_path, host)
         assert client.get("/health", headers={"host": host}).status_code == 200
 
 
+@pytest.mark.parametrize("host", ["puppet", "argus-puppet"])
+def test_puppets_own_names_are_not_trusted_by_the_origin_guard(tmp_path, host) -> None:
+    """OWN_HOSTS exempts the peer and service names from the Host check only, never from the origin guard."""
+    app, _ = _app(tmp_path)
+    with TestClient(app) as client:
+        reply = client.post(
+            "/stats",
+            headers={"host": f"{host}:8220", "origin": f"http://{host}:8220"},
+            json={"path": "set"},
+        )
+    assert reply.status_code == 403 and reply.json()["detail"] != "untrusted Host"
+
+
 def test_a_scan_path_escaping_the_data_root_is_refused(tmp_path) -> None:
     app, root = _app(tmp_path)
     outside = tmp_path / "outside"
