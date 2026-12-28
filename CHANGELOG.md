@@ -12,6 +12,12 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 - A file over `ARGUS_PUPPET_MAX_UPLOAD_BYTES` is refused without first being read whole into memory.
 - A capped folder scan no longer counts images that fail before they are posed, so a run of broken files cannot stop
   every call short of the rest of the folder.
+- `render`, the `--out` JSON documents and `schema` replace their output file in one step, so a failed or interrupted
+  write leaves the earlier file whole. Control images and JSON documents are now mode 640, as sidecars are.
+
+### Removed
+
+- `argus_puppet.skeleton.FACE_SIZE`, which nothing read.
 
 ## [0.6.0] - 2026-12-27
 

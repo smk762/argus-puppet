@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, get_args
 
 import typer
+from argus_cortex.fs import write_atomic
 from typer import Argument, Option
 
 from argus_puppet.config import DEFAULT_PORT, DEVICES, ConfigError, Settings
-from argus_puppet.models import SCHEMA_PATH, Arms, Facing, Fit, Stance
+from argus_puppet.models import DERIVED_FILE_MODE, SCHEMA_PATH, Arms, Facing, Fit, Stance
 
 if TYPE_CHECKING:
     from rich.table import Table
@@ -99,7 +100,7 @@ def schema(
         typer.echo(f"{output} is up to date.")
         return
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(rendered, encoding="utf-8")
+    write_atomic(output, rendered, mode=0o644)  # a committed file, not derived from a photo
     typer.echo(f"wrote {output}")
 
 
@@ -238,7 +239,7 @@ def _params(
 
 def _write_json(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text + "\n", encoding="utf-8")
+    write_atomic(path, text + "\n", mode=DERIVED_FILE_MODE)
 
 
 MIN_JOINT_SCORE = Option(None, "--min-joint-score", help="A joint is confident at or above this score [0.3]")
@@ -621,7 +622,7 @@ def render(
             target = out / rel / (sidecars.sidecar_stem(path) + CONTROL_SUFFIX)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(png)
+            write_atomic(target, png, mode=DERIVED_FILE_MODE)
         except OSError as exc:  # a write that fails is this item's failure, like a read: the rest still render
             typer.echo(f"failed {path}: {exc}", err=True)
             failed += 1
