@@ -12,7 +12,7 @@ and are read from its environment alone (:mod:`argus_cortex.service`), and what 
 
 from __future__ import annotations
 
-from argus_cortex.peers import peer_env
+from argus_cortex.peers import peer_env, peer_token_env
 from argus_cortex.settings import Setting, service_env
 
 from argus_puppet import models, registry
@@ -180,6 +180,19 @@ AGE_URL = _own(
     "argus-curator's base URL for the age check, when it differs from ARGUS_CURATOR_URL. `off` ignores that too, which\n"
     "leaves the check unable to run and nothing sent.",
     example="http://localhost:8101",
+    section=_AGE,
+)
+AGE_SOURCES = _own(
+    "AGE_SOURCES",
+    "Age estimators, comma-separated, whose answer the age check accepts, as curator names them in `source`.",
+    default="mivolo",
+    section=_AGE,
+)
+CURATOR_API_TOKEN = Setting(
+    peer_token_env(AGE_PEER),
+    "argus-curator's token, sent with each age check. Not sent over plain http:// unless the host is loopback or in\n"
+    "ARGUS_PLAIN_HTTP_KEY_HOSTS.",
+    secret=True,
     section=_AGE,
 )
 CURATOR_URL = Setting(

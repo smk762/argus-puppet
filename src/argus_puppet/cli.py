@@ -695,7 +695,7 @@ def library_build(
                 "--age-check needs ARGUS_PUPPET_AGE_URL, or the suite-wide ARGUS_CURATOR_URL (argus-curator's base "
                 "URL, e.g. http://localhost:8101)"
             )
-        estimator = HttpAgeEstimator(settings.age_url)
+        estimator = HttpAgeEstimator(settings.age_url, sources=settings.age_sources)
     pairs = _load_set_with_paths(folder, recursive=recursive, run_extract=run_extract, device=device)
     if age_check:
         image_of = {id(r): sidecars.image_for_sidecar(p) for p, r in pairs}

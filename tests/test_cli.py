@@ -394,8 +394,8 @@ def test_library_build_age_check(monkeypatch, tmp_path) -> None:
     readings = iter([35.0, 15.0, age.AgeUnavailable("curator answered HTTP 503")])
 
     class Fake:
-        def __init__(self, url: str) -> None:
-            assert url == "http://curator.test:8100"
+        def __init__(self, url: str, *, sources) -> None:
+            assert url == "http://curator.test:8100" and sources == ("mivolo", "newmodel")
 
         def min_age(self, data: bytes):
             sent.append(data)
@@ -406,6 +406,7 @@ def test_library_build_age_check(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setattr(age, "HttpAgeEstimator", Fake)
     monkeypatch.setenv("ARGUS_PUPPET_AGE_URL", "http://curator.test:8100")
+    monkeypatch.setenv("ARGUS_PUPPET_AGE_SOURCES", "mivolo,newmodel")
     result = runner.invoke(app, ["library", "build", str(folder), "--out", str(lib_path), "--age-check", "--json"])
     assert result.exit_code == 0, result.output
     counts = json.loads(result.stdout)

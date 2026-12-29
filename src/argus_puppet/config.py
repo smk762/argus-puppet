@@ -107,6 +107,8 @@ class Settings:
     # ARGUS_CURATOR_URL. Empty: the age check cannot run, and nothing is ever sent anywhere. Only ever this configured
     # URL, never one a caller supplies.
     age_url: str = ""
+    # The estimators whose answer the age check accepts (curator's ``source``).
+    age_sources: tuple[str, ...] = ("mivolo",)
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -142,6 +144,8 @@ class Settings:
             raise ConfigError(f"ARGUS_PUPPET_MAX_JSON_BYTES {self.max_json_bytes}: must be at least 1024")
         if not 0.0 < self.body_timeout_s <= 3600.0:
             raise ConfigError(f"ARGUS_PUPPET_BODY_TIMEOUT_S {self.body_timeout_s}: must be above 0 and at most 3600")
+        if not self.age_sources:
+            raise ConfigError("ARGUS_PUPPET_AGE_SOURCES: must name at least one age estimator")
         if self.age_url:
             from urllib.parse import urlsplit  # noqa: PLC0415
 
@@ -197,4 +201,5 @@ class Settings:
             max_json_bytes=_int(declared.MAX_JSON_BYTES),
             body_timeout_s=_float(declared.BODY_TIMEOUT_S),
             age_url=_age_url(),
+            age_sources=_list(declared.AGE_SOURCES),
         )
