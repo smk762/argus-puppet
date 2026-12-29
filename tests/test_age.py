@@ -154,6 +154,6 @@ def test_sources_are_a_collection_of_names_wherever_they_are_given(sources) -> N
 
 def test_a_token_that_cannot_be_a_header_leaves_the_image_unchecked(monkeypatch) -> None:
     monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", "made-up-t\u00f6ken")
-    with pytest.raises(AgeUnavailable, match="ARGUS_CURATOR_API_TOKEN") as caught:
+    with pytest.raises(AgeUnavailable, match="ASCII") as caught:
         HttpAgeEstimator("http://localhost:8101").min_age(b"image")
     assert "made-up" not in str(caught.value) and caught.value.__cause__ is None and caught.value.__suppress_context__

@@ -19,16 +19,14 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-import hashlib
 import sys
 import threading
-import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import structlog
-from argus_cortex.hashing import sha256_hex
+from argus_cortex.hashing import sha256_cached, sha256_hex
 
 from argus_puppet import registry
 from argus_puppet.config import Settings
@@ -214,40 +212,6 @@ def session_providers(names: Sequence[str], gpu_mem_limit_mb: int | None) -> lis
 
 # ── verification ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-_hash_cache: dict[tuple[str, int, int, int, int, int], str] = {}
-_hash_lock = threading.Lock()
-
-
-def _stat_key(path: Path) -> tuple[str, int, int, int, int, int]:
-    """What the hash memo is keyed on. mtime alone can be put back (``os.utime``) after a rewrite; the ctime cannot be
-    set, and a file moved into place has another inode."""
-    st = path.stat()
-    return (str(path.resolve()), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-
-
-# A file changed this recently is hashed but not memoised. File time stamps come from a coarse clock (a kernel tick,
-# not the nanoseconds they show), so a second same-size write within the same tick keeps every part of the key, and a
-# memo taken between the two would vouch for bytes that are gone. Git skips its "racily clean" entries the same way.
-_RACY_NS = 100_000_000
-
-
-def file_sha256(path: Path) -> str:
-    """SHA-256 of *path* (lower-case hex), memoised by its :func:`_stat_key` (for checks that load nothing)."""
-    key = _stat_key(path)
-    with _hash_lock:
-        hit = _hash_cache.get(key)
-    if hit is not None:
-        return hit
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    digest = h.hexdigest()
-    if time.time_ns() - max(key[4], key[5]) >= _RACY_NS:
-        with _hash_lock:
-            _hash_cache[key] = digest
-    return digest
-
 
 def check_model(settings: Settings, name: str) -> Path:
     """The path of pinned model *name*, after checking it is there and is the pinned bytes.
@@ -264,7 +228,7 @@ def check_model(settings: Settings, name: str) -> Path:
     if size != pinned.bytes:
         raise ModelUnavailable(f"Model {name} at {path} is {size} bytes, not the pinned {pinned.bytes}.")
     try:
-        digest = file_sha256(path)
+        digest = sha256_cached(path, settled=True)
     except OSError as exc:
         raise ModelUnavailable(f"Model {name} at {path} could not be read: {exc.strerror or exc}.") from exc
     if digest != pinned.sha256:

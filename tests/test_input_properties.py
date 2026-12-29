@@ -24,7 +24,7 @@ from hypothesis import strategies as st
 from pydantic_core import from_json
 
 from argus_puppet import weights
-from argus_puppet.age import ADULT_AGE, AgeUnavailable, _years, min_age_from_payload
+from argus_puppet.age import ADULT_AGE, AgeUnavailable, min_age_from_payload, parse_age_years
 from argus_puppet.config import Settings
 from argus_puppet.server.app import (
     PERSON_JSON_FLOOR,
@@ -261,9 +261,12 @@ def expected_min_age(payload: object) -> float | None | type[AgeUnavailable]:
         return AgeUnavailable
     ages = [f["age_estimate_years"] for f in found_faces]
     for person in bodies:
+        index = person.get("face_index")
+        if index is not None and (type(index) is not int or index not in range(len(found_faces))):
+            return AgeUnavailable  # matched to a face that was not returned
         if is_estimate(person.get("age_estimate_years")):
             ages.append(person["age_estimate_years"])
-        elif type(person.get("face_index")) is not int or person["face_index"] not in range(len(found_faces)):
+        elif index is None:
             return AgeUnavailable  # nothing vouches for this body: not its own estimate, not a face that was returned
     return float(min(ages)) if ages else None
 
@@ -307,7 +310,7 @@ def test_the_age_is_unavailable_or_no_greater_than_any_estimate(payload: object)
 
 @given(st.one_of(BAD_ESTIMATES, GOOD_ESTIMATES, st.floats(), st.integers(), st.text(max_size=4), st.booleans()))
 def test_years_is_a_real_number_of_years_or_nothing(value: object) -> None:
-    got = _years(value)
+    got = parse_age_years(value)
     if is_estimate(value):
         assert type(got) is float and got == float(value) and got >= 0
     else:

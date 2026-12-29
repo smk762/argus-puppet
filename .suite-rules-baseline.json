@@ -43,12 +43,6 @@
  ],
  "entries": [
   {
-   "rule": "cortex-util-copy",
-   "path": "src/argus_puppet/runtime.py",
-   "text": "def file_sha256(path: Path) -> str:",
-   "count": 1
-  },
-  {
    "rule": "entrypoints-on-top",
    "path": "src/argus_puppet/cli.py",
    "text": "\"\"\"The ``argus-puppet`` command (the ``[cli]`` extra).",

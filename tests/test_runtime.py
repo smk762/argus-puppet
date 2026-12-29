@@ -11,6 +11,7 @@ import time
 
 import pytest
 import structlog.testing
+from argus_cortex import hashing
 from conftest import fake_ort
 
 from argus_puppet import registry, runtime
@@ -71,10 +72,10 @@ def test_check_model_verifies_size_and_hash(pinned) -> None:
     assert not runtime.model_verified(s, name)
 
 
-def _counting_sha256(monkeypatch) -> list[int]:
+def _counting_sha256_file(monkeypatch) -> list[int]:
     calls: list[int] = []
-    real = hashlib.sha256
-    monkeypatch.setattr(runtime.hashlib, "sha256", lambda *a: calls.append(1) or real(*a))
+    real = hashing.sha256_file
+    monkeypatch.setattr(hashing, "sha256_file", lambda *a, **kw: calls.append(1) or real(*a, **kw))
     return calls
 
 
@@ -82,18 +83,19 @@ def test_the_hash_memo_is_invalidated_by_any_change_to_the_file(pinned, monkeypa
     """The memo (health, models verify) is keyed on path, device, inode, size, mtime and ctime: every rewrite below
     keeps the size, so only the other parts of the key can notice it."""
     s, name = pinned
-    monkeypatch.setattr(runtime, "_RACY_NS", 0)  # memoise the file just written: this test moves its stamps itself
+    monkeypatch.setattr(hashing, "_cache", {})
+    monkeypatch.setattr(hashing, "_RACY_NS", 0)  # memoise the file just written: this test moves its stamps itself
     path = s.model_path(name)
     size = path.stat().st_size
-    first = runtime.file_sha256(path)
-    want = {c: hashlib.sha256(c * size).hexdigest() for c in (b"B", b"C")}
-    calls = _counting_sha256(monkeypatch)  # counts every hashlib.sha256 call from here on
-    assert runtime.file_sha256(path) == first and calls == []  # unchanged: memoised
+    assert runtime.check_model(s, name) == path
+    calls = _counting_sha256_file(monkeypatch)  # counts every file read from here on
+    assert runtime.check_model(s, name) == path and calls == []  # unchanged: memoised
 
     path.write_bytes(b"A" * size)  # in place, same size, a new mtime
     os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 10**9))
-    a = runtime.file_sha256(path)
-    assert a != first and calls == [1]
+    with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
+        runtime.check_model(s, name)
+    assert calls == [1]
 
     before = path.stat()
     path.write_bytes(b"B" * size)  # in place, same size, the mtime put back: only the ctime can tell
@@ -102,40 +104,50 @@ def test_the_hash_memo_is_invalidated_by_any_change_to_the_file(pinned, monkeypa
         time.sleep(0.005)
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert path.stat().st_mtime_ns == before.st_mtime_ns
-    assert runtime.file_sha256(path) == want[b"B"] and calls == [1, 1]
+    with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
+        runtime.check_model(s, name)
+    assert calls == [1, 1]
 
     swapped = path.with_name("swap.tmp")  # a new file moved into place, every time stamp copied over
     swapped.write_bytes(b"C" * size)
     st = path.stat()
     os.utime(swapped, ns=(st.st_atime_ns, st.st_mtime_ns))
     os.replace(swapped, path)
-    assert runtime.file_sha256(path) == want[b"C"] and calls == [1, 1, 1]
+    with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
+        runtime.check_model(s, name)
+    assert calls == [1, 1, 1]
 
 
 def test_a_file_changed_within_one_clock_tick_is_not_memoised(pinned, monkeypatch) -> None:
     """File stamps come from a coarse clock: two same-size writes in one tick share every part of the key (the key is
     pinned here, so the test doesn't depend on the kernel's tick). A memo taken between them would vouch for the first
-    bytes, so a file that recent is hashed every time; once it has been still for the window, it is memoised."""
+    bytes, so check_model passes settled=True and re-hashes recent files; once still for the window, it is memoised."""
     s, name = pinned
+    monkeypatch.setattr(hashing, "_cache", {})
     path = s.model_path(name)
     size = path.stat().st_size
     now = time.time_ns()
-    monkeypatch.setattr(runtime, "_stat_key", lambda p: ("same", 0, 0, size, now, now))
-    runtime.file_sha256(path)
+    monkeypatch.setattr(hashing, "_fingerprint", lambda st: (0, 0, size, now, now))
+    assert runtime.check_model(s, name) == path
     path.write_bytes(b"Z" * size)
-    assert runtime.file_sha256(path) == hashlib.sha256(b"Z" * size).hexdigest()
+    with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
+        runtime.check_model(s, name)
 
-    old = time.time_ns() - runtime._RACY_NS
-    monkeypatch.setattr(runtime, "_stat_key", lambda p: ("still", 0, 0, size, old, old))
-    first = runtime.file_sha256(path)
-    calls = _counting_sha256(monkeypatch)
-    assert runtime.file_sha256(path) == first and calls == []
+    old = time.time_ns() - hashing._RACY_NS
+    monkeypatch.setattr(hashing, "_fingerprint", lambda st: (0, 0, size, old, old))
+    with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
+        runtime.check_model(s, name)
+    calls = _counting_sha256_file(monkeypatch)
+    with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
+        runtime.check_model(s, name)
+    assert calls == []
 
 
 def test_load_session_hashes_the_bytes_it_loads(pinned, monkeypatch) -> None:
     """The bytes handed to onnxruntime are the bytes just hashed: no memo can vouch for them, and the file is not
     reopened by path after the check."""
     s, name = pinned
+    monkeypatch.setattr(hashing, "_cache", {})
     built = fake_ort(monkeypatch)
     path = s.model_path(name)
     pinned_bytes = path.read_bytes()
@@ -148,8 +160,9 @@ def test_load_session_hashes_the_bytes_it_loads(pinned, monkeypatch) -> None:
     with path.open("r+b") as f:  # other bytes, written in place
         f.write(forged)
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
-    key = runtime._stat_key(path)
-    monkeypatch.setitem(runtime._hash_cache, key, registry.get(name).sha256)  # a memo that wrongly vouches
+    monkeypatch.setitem(
+        hashing._cache, str(path.resolve()), (hashing._fingerprint(path.stat()), registry.get(name).sha256, True)
+    )  # a memo that wrongly vouches
     with pytest.raises(runtime.ModelUnavailable, match="SHA-256"):
         runtime.load_session(s, name)
     assert len(built) == 1
