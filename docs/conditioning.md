@@ -215,7 +215,8 @@ of sampling then down-weights, so the threshold errs on the side of keeping pose
 
 The suite keeps any frame where a face **or a body** reads under 18 out of a pose library, background people
 included. With real photos, build with the age check on: `argus-puppet library build poses/ --out lib.json
---age-check`, or `build_library(..., age_gate=AgeGate(HttpAgeEstimator(url), load_image))` from Python.
+--age-check`, or from Python `build_library(..., age_gate=AgeGate(estimator, load_image))` with
+`estimator = HttpAgeEstimator(url, sources=Settings.from_env().age_sources)` (without `sources`, only `mivolo` counts).
 
 - Each candidate image (one that would otherwise become an entry) is posted to argus-curator's
   `POST /faces?body=true` at `ARGUS_PUPPET_AGE_URL` (else the suite-wide `ARGUS_CURATOR_URL`): InsightFace faces plus a body pass, each with a MiVOLO age

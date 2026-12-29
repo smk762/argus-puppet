@@ -53,6 +53,7 @@ def _clean_env(monkeypatch) -> None:
         if key.startswith(("ARGUS_PUPPET_", "ARGUS_GPU_")) or key in (
             "ARGUS_CURATOR_URL",
             "ARGUS_CURATOR_API_TOKEN",
+            "ARGUS_PLAIN_HTTP_KEY_HOSTS",
             "ARGUS_PEER",
             "ARGUS_BUILD",
         ):
