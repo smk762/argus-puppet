@@ -131,7 +131,6 @@ def test_another_estimator_vouches_only_when_it_is_listed(monkeypatch) -> None:
 )
 def test_the_curator_token_is_sent_but_not_in_the_clear(monkeypatch, url, sent) -> None:
     monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", "made-up-token")
-    monkeypatch.delenv("ARGUS_PLAIN_HTTP_KEY_HOSTS", raising=False)
     seen: list[dict] = []
 
     def fake_fetch(target, **kwargs):
@@ -142,3 +141,19 @@ def test_the_curator_token_is_sent_but_not_in_the_clear(monkeypatch, url, sent) 
     with pytest.raises(AgeUnavailable):
         HttpAgeEstimator(url).min_age(b"image")
     assert seen[0].get("Authorization") == sent
+
+
+@pytest.mark.parametrize("sources", ["mivolo", "", (), ("",)])
+def test_sources_are_a_collection_of_names_wherever_they_are_given(sources) -> None:
+    """A bare string would match by substring: ``"vo" in "mivolo"``."""
+    with pytest.raises(ValueError, match="sources"):
+        min_age_from_payload({**answer([face(25.0)]), "source": "vo"}, sources=sources)
+    with pytest.raises(ValueError, match="sources"):
+        HttpAgeEstimator("http://localhost:8101", sources=sources)
+
+
+def test_a_token_that_cannot_be_a_header_leaves_the_image_unchecked(monkeypatch) -> None:
+    monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", "made-up-t\u00f6ken")
+    with pytest.raises(AgeUnavailable, match="ARGUS_CURATOR_API_TOKEN") as caught:
+        HttpAgeEstimator("http://localhost:8101").min_age(b"image")
+    assert "made-up" not in str(caught.value) and caught.value.__cause__ is None and caught.value.__suppress_context__

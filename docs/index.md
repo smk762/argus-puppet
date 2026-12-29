@@ -85,8 +85,8 @@ carry no image data), and the age check below.
 
 The suite keeps any frame where a face **or a body** reads under 18 out of a pose library, background people
 included. With `--age-check` (or `build_library(..., age_gate=AgeGate(...))` in Python), each image that would
-otherwise become an entry is sent to argus-curator's `POST /faces?body=true`, which returns a MiVOLO age estimate
-for every face and every body it finds.
+otherwise become an entry is sent to argus-curator's `POST /faces?body=true`, which returns an age estimate (MiVOLO's)
+for every face and every body it finds. Only the estimators in `ARGUS_PUPPET_AGE_SOURCES` (default `mivolo`) count.
 
 - An image is kept only when **every** face and body reads 18 or over.
 - It **fails closed**. An image is also dropped when curator is unreachable or answers an error, when the answer

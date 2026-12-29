@@ -65,6 +65,13 @@ def _years(value: object) -> float | None:
     return years if math.isfinite(years) and years >= 0 else None
 
 
+def _sources(sources: Collection[str]) -> tuple[str, ...]:
+    """*sources* as a tuple. A bare string is refused: ``in`` would match any part of it, the empty string included."""
+    if isinstance(sources, str) or not sources or not all(sources):
+        raise ValueError("sources must be a non-empty collection of age estimator names")
+    return tuple(sources)
+
+
 def min_age_from_payload(payload: object, *, sources: Collection[str] = DEFAULT_SOURCES) -> float | None:
     """The lowest estimate in curator's ``POST /faces?body=true`` answer; ``None`` when it found nobody.
 
@@ -75,9 +82,10 @@ def min_age_from_payload(payload: object, *, sources: Collection[str] = DEFAULT_
     A body without one whose ``face_index`` is not a valid index fails closed."""
     if not isinstance(payload, dict) or not isinstance(payload.get("faces"), list):
         raise AgeUnavailable("the age check returned no faces list")
+    accepted = _sources(sources)
     source = payload.get("source")
-    if not isinstance(source, str) or source not in sources:
-        raise AgeUnavailable(f"the age check's source was {source!r}, not {' or '.join(sources)}")
+    if not isinstance(source, str) or source not in accepted:
+        raise AgeUnavailable(f"the age check's source was {source!r}, not {' or '.join(accepted)}")
     check = payload.get("people_check")
     # Anything but a string is "did not run" below (and a list or an object cannot be looked up in a set).
     if isinstance(check, str) and check in _PEOPLE_CHECK_FAILED:
@@ -110,7 +118,8 @@ def min_age_from_payload(payload: object, *, sources: Collection[str] = DEFAULT_
 
 
 class HttpAgeEstimator:
-    """MiVOLO estimates from argus-curator's ``POST /faces?body=true`` at *base_url* (from settings only)."""
+    """Age estimates from argus-curator's ``POST /faces?body=true`` at *base_url* (from settings only), counted when
+    they come from an estimator in *sources* (by default only MiVOLO)."""
 
     def __init__(
         self,
@@ -120,9 +129,7 @@ class HttpAgeEstimator:
         deadline: float = DEADLINE_S,
         sources: Collection[str] = DEFAULT_SOURCES,
     ) -> None:
-        if isinstance(sources, str) or not sources or not all(sources):
-            raise ValueError("sources must be a non-empty collection of age estimator names")
-        self.sources = tuple(sources)
+        self.sources = _sources(sources)
         parts = urlsplit(base_url.strip())
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError(f"ARGUS_PUPPET_AGE_URL must be an http(s) URL, not {base_url!r}")
@@ -152,6 +159,9 @@ class HttpAgeEstimator:
             ).raise_for_status()
         except ImportError as exc:  # pragma: no cover - httpx comes with the cli and server extras
             raise AgeUnavailable(f"the age check needs httpx (argus-cortex[remote]): {exc}") from exc
+        except UnicodeEncodeError:
+            # A header that is not ASCII, which only the token can be. The exception holds the header: not chained.
+            raise AgeUnavailable("the age check could not be sent: ARGUS_CURATOR_API_TOKEN is not ASCII") from None
         except FetchFailed as exc:
             raise AgeUnavailable(f"the age check answered HTTP {exc.status}") from exc
         except (UrlRefused, OSError) as exc:

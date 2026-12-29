@@ -139,7 +139,7 @@ to the service's `environment:`.
 | `ARGUS_PUPPET_BODY_TIMEOUT_S` | 60 | Seconds any `POST` body may take to arrive, upload or JSON. Past it: 408, the connection is closed and the call's admission slot is freed, so a slow client cannot hold one |
 | `ARGUS_PUPPET_AGE_URL` | unset | argus-curator's base URL, for `argus-puppet library build --age-check` only. Unset: the suite-wide `ARGUS_CURATOR_URL` is used (environment, then the [suite settings file](#the-suite-settings-file)); `off` ignores that too. Neither set: the check cannot run and nothing is sent ([index.md](index.md#privacy-and-the-age-fail-safe)). A value that is not an absolute `http(s)` URL is a configuration error at startup, naming the variable |
 | `ARGUS_PUPPET_AGE_SOURCES` | `mivolo` | Age estimators, comma-separated, whose answer the age check accepts, as curator names them in `source`. Any other answer excludes the image |
-| `ARGUS_CURATOR_API_TOKEN` | unset | argus-curator's token, sent with each age check. A curator that requires it refuses the check without it. Not sent over plain `http://` unless the host is loopback or named in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. Keep it in the host's `.env` or the [suite settings file](#the-suite-settings-file) |
+| `ARGUS_CURATOR_API_TOKEN` | unset | argus-curator's token, sent with each age check. A curator that requires it refuses the check without it. Not sent over plain `http://` unless the host is loopback or named in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. Keep it in the [suite settings file](#the-suite-settings-file): `compose.yaml` does not pass it from a `.env` |
 
 The image also sets `ARGUS_GPU_TENANT_MANIFEST=/app/gpu-tenant.yaml` (see [GPU sharing](#gpu-sharing-argus-iris)).
 
