@@ -220,7 +220,9 @@ included. With real photos, build with the age check on: `argus-puppet library b
 - Each candidate image (one that would otherwise become an entry) is posted to argus-curator's
   `POST /faces?body=true` at `ARGUS_PUPPET_AGE_URL` (else the suite-wide `ARGUS_CURATOR_URL`): InsightFace faces plus a body pass, each with a MiVOLO age
   estimate. The URL only ever comes from the settings, the call has a timeout and an overall deadline, and redirects
-  are not followed. Nothing is sent unless the check is asked for.
+  are not followed. Nothing is sent unless the check is asked for. It carries `ARGUS_CURATOR_API_TOKEN` when set.
+- Only an answer from an estimator in `ARGUS_PUPPET_AGE_SOURCES` (default `mivolo`) counts, so a replacement model
+  has to be listed before its estimates are trusted.
 - The image is kept only when **every** face and body reads 18 or over.
 - It **fails closed**: an image is also excluded when the service is down or answers an error, when the answer
   cannot vouch for the image (a face or unmatched body without an estimate, a body pass that did not report `ok`),

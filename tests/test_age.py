@@ -8,6 +8,7 @@ import pytest
 from argus_cortex import net
 
 from argus_puppet.age import AgeUnavailable, HttpAgeEstimator, min_age_from_payload
+from argus_puppet.config import ConfigError, Settings
 
 
 def answer(faces=(), people=(), check="ok", **extra) -> dict:
@@ -111,3 +112,33 @@ def test_the_url_must_be_http() -> None:
         with pytest.raises(ValueError):
             HttpAgeEstimator(bad)
     assert HttpAgeEstimator("https://[::1]/")._allow == ("[::1]:443",)
+
+
+def test_another_estimator_vouches_only_when_it_is_listed(monkeypatch) -> None:
+    payload = {**answer([face(25.0)]), "source": "newmodel"}
+    with pytest.raises(AgeUnavailable):
+        min_age_from_payload(payload)
+    monkeypatch.setenv("ARGUS_PUPPET_AGE_SOURCES", "mivolo, newmodel")
+    assert min_age_from_payload(payload, sources=Settings.from_env().age_sources) == 25.0
+    monkeypatch.setenv("ARGUS_PUPPET_AGE_SOURCES", ",")
+    with pytest.raises(ConfigError, match="ARGUS_PUPPET_AGE_SOURCES"):
+        Settings.from_env()
+
+
+@pytest.mark.parametrize(
+    ("url", "sent"),
+    [("http://localhost:8101", "Bearer made-up-token"), ("http://curator.internal:8101", None)],
+)
+def test_the_curator_token_is_sent_but_not_in_the_clear(monkeypatch, url, sent) -> None:
+    monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", "made-up-token")
+    monkeypatch.delenv("ARGUS_PLAIN_HTTP_KEY_HOSTS", raising=False)
+    seen: list[dict] = []
+
+    def fake_fetch(target, **kwargs):
+        seen.append(kwargs["headers"])
+        raise net.UrlRefused("stop here")
+
+    monkeypatch.setattr(net, "fetch", fake_fetch)
+    with pytest.raises(AgeUnavailable):
+        HttpAgeEstimator(url).min_age(b"image")
+    assert seen[0].get("Authorization") == sent

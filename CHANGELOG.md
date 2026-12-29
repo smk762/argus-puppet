@@ -7,6 +7,8 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ### Fixed
 
+- The age check sends curator's token (`ARGUS_CURATOR_API_TOKEN`). Without it, a curator that requires the token
+  refused every check.
 - A sidecar that names its image in another letter case is checked for staleness again on a case-insensitive
   filesystem.
 - A file over `ARGUS_PUPPET_MAX_UPLOAD_BYTES` is refused without first being read whole into memory.
@@ -26,6 +28,11 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 ### Removed
 
 - `argus_puppet.skeleton.FACE_SIZE`, which nothing read.
+
+### Added
+
+- `ARGUS_PUPPET_AGE_SOURCES` lists the age estimators whose answer the age check accepts. The default is `mivolo`, as
+  before.
 
 ## [0.6.0] - 2026-12-27
 

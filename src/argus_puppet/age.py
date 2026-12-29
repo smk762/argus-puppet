@@ -7,10 +7,12 @@ faces plus a body pass, MiVOLO ages for both), the same service argus-darkroom's
 * :class:`AgeEstimator` is the protocol: :meth:`~AgeEstimator.min_age` gives the lowest estimate over every face and
   body in one image, ``None`` when there is nobody to estimate, and raises :class:`AgeUnavailable` when the check
   cannot vouch for the image (service down, an error answer, a face or body without an estimate, a body pass that
-  did not run). Callers **fail closed**: an image that raised, or read ``None``, is excluded.
+  did not run, or an estimator that is not one of the accepted *sources*, by default only ``mivolo``). Callers
+  **fail closed**: an image that raised, or read ``None``, is excluded.
 * :class:`HttpAgeEstimator` posts the image bytes to the URL in the settings (``ARGUS_PUPPET_AGE_URL``, else the
   suite-wide ``ARGUS_CURATOR_URL``; never a URL a caller supplied), through :func:`argus_cortex.net.fetch` with that one host allowed, a per-read timeout and an
-  overall deadline, and no redirects for the POST. Nothing is written.
+  overall deadline, and no redirects for the POST. It carries curator's token (``ARGUS_CURATOR_API_TOKEN``) when one is
+  set (:func:`argus_cortex.peers.peer_auth_headers`). Nothing is written.
 
 An estimate is a tool's reading of an image, never a stated age. Nothing is sent anywhere unless a caller asks for
 the check and a URL is configured.
@@ -20,11 +22,16 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Collection
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from argus_cortex.peers import peer_auth_headers
+
 __all__ = ["ADULT_AGE", "AgeEstimator", "AgeUnavailable", "HttpAgeEstimator", "min_age_from_payload"]
 
+# The estimators whose answer vouches for an image, as curator names them in ``source``.
+DEFAULT_SOURCES: tuple[str, ...] = ("mivolo",)
 # Any face or body read under this keeps the frame out.
 ADULT_AGE = 18.0
 # Per-read timeout and whole-call deadline of one check (curator queues for its GPU lease).
@@ -58,18 +65,19 @@ def _years(value: object) -> float | None:
     return years if math.isfinite(years) and years >= 0 else None
 
 
-def min_age_from_payload(payload: object) -> float | None:
+def min_age_from_payload(payload: object, *, sources: Collection[str] = DEFAULT_SOURCES) -> float | None:
     """The lowest estimate in curator's ``POST /faces?body=true`` answer; ``None`` when it found nobody.
 
-    Raises :class:`AgeUnavailable` for anything that cannot vouch for the image: no ``faces`` list, a source other
-    than MiVOLO, a body pass that did not report ``people_check: ok`` (without it an empty ``people`` list is not
+    Raises :class:`AgeUnavailable` for anything that cannot vouch for the image: no ``faces`` list, a source not in
+    *sources*, a body pass that did not report ``people_check: ok`` (without it an empty ``people`` list is not
     "nobody found"), a face without an estimate, or a body not matched to a face without one. A body matched to a
     face (an int index into ``faces``) may lack its own estimate (the face's counts); when it has one, it counts too.
     A body without one whose ``face_index`` is not a valid index fails closed."""
     if not isinstance(payload, dict) or not isinstance(payload.get("faces"), list):
         raise AgeUnavailable("the age check returned no faces list")
-    if payload.get("source") != "mivolo":
-        raise AgeUnavailable(f"the age check's source was {payload.get('source')!r}, not mivolo")
+    source = payload.get("source")
+    if not isinstance(source, str) or source not in sources:
+        raise AgeUnavailable(f"the age check's source was {source!r}, not {' or '.join(sources)}")
     check = payload.get("people_check")
     # Anything but a string is "did not run" below (and a list or an object cannot be looked up in a set).
     if isinstance(check, str) and check in _PEOPLE_CHECK_FAILED:
@@ -104,7 +112,17 @@ def min_age_from_payload(payload: object) -> float | None:
 class HttpAgeEstimator:
     """MiVOLO estimates from argus-curator's ``POST /faces?body=true`` at *base_url* (from settings only)."""
 
-    def __init__(self, base_url: str, *, timeout: float = TIMEOUT_S, deadline: float = DEADLINE_S) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout: float = TIMEOUT_S,
+        deadline: float = DEADLINE_S,
+        sources: Collection[str] = DEFAULT_SOURCES,
+    ) -> None:
+        if isinstance(sources, str) or not sources or not all(sources):
+            raise ValueError("sources must be a non-empty collection of age estimator names")
+        self.sources = tuple(sources)
         parts = urlsplit(base_url.strip())
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError(f"ARGUS_PUPPET_AGE_URL must be an http(s) URL, not {base_url!r}")
@@ -125,7 +143,7 @@ class HttpAgeEstimator:
                 self.url,
                 method="POST",
                 content=data,
-                headers={"Content-Type": "application/octet-stream"},
+                headers={"Content-Type": "application/octet-stream", **peer_auth_headers("curator", self.url)},
                 allow_hosts=self._allow,
                 timeout=self.timeout,
                 deadline=self.deadline,
@@ -144,4 +162,4 @@ class HttpAgeEstimator:
             payload = json.loads(reply.body)
         except ValueError as exc:
             raise AgeUnavailable("the age check's answer is not JSON") from exc
-        return min_age_from_payload(payload)
+        return min_age_from_payload(payload, sources=self.sources)
