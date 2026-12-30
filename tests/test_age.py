@@ -156,4 +156,6 @@ def test_a_token_that_cannot_be_a_header_leaves_the_image_unchecked(monkeypatch)
     monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", "made-up-t\u00f6ken")
     with pytest.raises(AgeUnavailable, match="ASCII") as caught:
         HttpAgeEstimator("http://localhost:8101").min_age(b"image")
-    assert "made-up" not in str(caught.value) and caught.value.__cause__ is None and caught.value.__suppress_context__
+    assert "made-up" not in str(caught.value) and caught.value.__cause__ is None
+    # No error that holds the header is shown: none is in flight when cortex refuses the token, or it is suppressed.
+    assert caught.value.__context__ is None or caught.value.__suppress_context__
