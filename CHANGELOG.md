@@ -7,8 +7,9 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ### Fixed
 
-- A curator token that is not ASCII leaves the image unchecked, instead of ending `library build --age-check` with a
-  traceback.
+- A curator token that is not printable ASCII leaves the image unchecked, instead of ending
+  `library build --age-check` with a traceback. A line break inside it no longer puts the token in the traceback a
+  Python caller logs (argus-cortex 0.29).
 - The age check sends curator's token (`ARGUS_CURATOR_API_TOKEN`). Without it, a curator that requires the token
   refused every check.
 - A sidecar that names its image in another letter case is checked for staleness again on a case-insensitive
