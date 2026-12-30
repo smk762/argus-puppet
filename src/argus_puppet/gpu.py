@@ -22,21 +22,47 @@ import weakref
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from argus_cortex.gpu import GpuCoordinator, GpuLease, GpuLeaseRefused, GpuLeaseTimeout, coordinator_from_env
-from argus_cortex.gpu_wire import PRIORITY_CLASSES, PriorityClass
+from argus_cortex.gpu import (
+    PRIORITY_HEADER,
+    GpuCoordinator,
+    GpuLease,
+    GpuLeaseRefused,
+    GpuLeaseTimeout,
+    coordinator_from_env,
+    parse_priority,
+)
+from argus_cortex.gpu_wire import PriorityClass
 
 from argus_puppet import declared, runtime
+
+__all__ = [
+    "BATCH_PRIORITY",
+    "BROKER_REFUSALS",
+    "DEFAULT_PRIORITY",
+    "KIND",
+    "LEASE_ERRORS",
+    "MODEL_MB",
+    "OPERATOR_ERRORS",
+    "PRIORITY_HEADER",
+    "TENANT",
+    "VRAM_MB",
+    "CoordinatorInvalid",
+    "FolderLease",
+    "default_coordinator",
+    "last_via",
+    "lease",
+    "operator_message",
+    "parse_priority",
+    "report_progress",
+]
 
 TENANT = "argus-puppet"
 KIND = "pose"
 # gpu-tenant.yaml's figures for the kind: the whole footprint, and the weights that stay loaded after a lease.
 VRAM_MB = 1600
 MODEL_MB = 240
-PRIORITY_HEADER = "X-Argus-Priority"
 DEFAULT_PRIORITY: PriorityClass = "interactive"
 BATCH_PRIORITY: PriorityClass = "batch"
-# Puppet's work is never realtime: a caller asking for it gets interactive, the highest class puppet leases at.
-_CLAMP: dict[str, PriorityClass] = {"realtime": "interactive"}
 
 # A lease that was not granted because the GPU is busy: the caller may retry later (503 with Retry-After).
 LEASE_ERRORS: tuple[type[Exception], ...] = (GpuLeaseRefused, GpuLeaseTimeout)
@@ -51,18 +77,6 @@ try:  # the broker client is behind cortex's [remote] extra
     BROKER_REFUSALS = (BrokerError,)
 except ImportError:  # pragma: no cover - without [remote] there is no broker to refuse
     pass
-
-
-def parse_priority(raw: str | None) -> PriorityClass:
-    """The priority class a caller asked for (``X-Argus-Priority``); :data:`DEFAULT_PRIORITY` when none.
-
-    Raises :class:`ValueError` for a name that is not a class."""
-    value = (raw or "").strip().lower()
-    if not value:
-        return DEFAULT_PRIORITY
-    if value not in PRIORITY_CLASSES:
-        raise ValueError(f"{PRIORITY_HEADER} must be one of {', '.join(PRIORITY_CLASSES)}, not {raw!r}")
-    return _CLAMP.get(value, value)  # type: ignore[return-value]
 
 
 _coordinator: GpuCoordinator | None = None
