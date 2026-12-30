@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import traceback
 
 import pytest
 from argus_cortex import net
@@ -152,10 +153,12 @@ def test_sources_are_a_collection_of_names_wherever_they_are_given(sources) -> N
         HttpAgeEstimator("http://localhost:8101", sources=sources)
 
 
-def test_a_token_that_cannot_be_a_header_leaves_the_image_unchecked(monkeypatch) -> None:
-    monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", "made-up-t\u00f6ken")
+@pytest.mark.parametrize("token", ["made-up-t\u00f6ken", "made-up\ntoken", "made-up\rtoken"])
+def test_a_token_that_cannot_be_a_header_leaves_the_image_unchecked(monkeypatch, token) -> None:
+    monkeypatch.setenv("ARGUS_CURATOR_API_TOKEN", token)
     with pytest.raises(AgeUnavailable, match="ASCII") as caught:
         HttpAgeEstimator("http://localhost:8101").min_age(b"image")
     assert "made-up" not in str(caught.value) and caught.value.__cause__ is None
     # No error that holds the header is shown: none is in flight when cortex refuses the token, or it is suppressed.
     assert caught.value.__context__ is None or caught.value.__suppress_context__
+    assert "made-up" not in "".join(traceback.format_exception(caught.value))
