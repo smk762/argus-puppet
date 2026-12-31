@@ -105,3 +105,15 @@ extend-exclude = ["src/argus_puppet/_version.py"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["E501", "B008"]
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "cpu" },
+        { extra = "gpu" },
+    ],
+    [
+        { extra = "dev" },
+        { extra = "gpu" },
+    ],
+]
