@@ -1,6 +1,13 @@
 version = 1
 revision = 5
 requires-python = ">=3.12"
+conflicts = [[
+    { package = "argus-puppet", extra = "cpu" },
+    { package = "argus-puppet", extra = "gpu" },
+], [
+    { package = "argus-puppet", extra = "dev" },
+    { package = "argus-puppet", extra = "gpu" },
+]]
 
 [[package]]
 name = "annotated-doc"
@@ -81,7 +88,7 @@ cpu = [
     { name = "onnxruntime" },
 ]
 dev = [
-    { name = "argus-cortex", extra = ["remote", "server", "yaml"] },
+    { name = "argus-cortex", extra = ["remote", "server", "yaml"], marker = "extra == 'extra-12-argus-puppet-cpu' or extra == 'extra-12-argus-puppet-dev' or extra != 'extra-12-argus-puppet-gpu'" },
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "hypothesis" },
@@ -96,7 +103,7 @@ dev = [
     { name = "uvicorn" },
 ]
 gpu = [
-    { name = "argus-cortex", extra = ["gpu", "remote", "yaml"] },
+    { name = "argus-cortex", extra = ["gpu", "remote", "yaml"], marker = "extra == 'extra-12-argus-puppet-gpu'" },
     { name = "onnxruntime-gpu" },
 ]
 server = [
