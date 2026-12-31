@@ -107,6 +107,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["E501", "B008"]
 
 [tool.uv]
+exclude-newer = "7 days"
+exclude-newer-package = { argus-cortex = false }
 conflicts = [
     [
         { extra = "cpu" },
