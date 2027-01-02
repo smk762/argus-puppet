@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 from argus_cortex.peers import PEER_NAME_PATTERN
 from argus_cortex.service import HEALTH_LABEL, PEER_ENV, PEER_LABEL, PORT_LABEL, SERVICE_LABEL
 
-from argus_puppet.config import DEFAULT_PORT
+from argus_puppet.config import DEFAULT_PORT, Settings
 from argus_puppet.server.app import SERVICE
 
 COMPOSE = Path(__file__).resolve().parent.parent / "compose.yaml"
@@ -48,3 +49,30 @@ def test_both_services_mount_the_suite_directory_and_join_its_group() -> None:
         assert "/etc/argus:/etc/argus:ro" in service["volumes"], name
         assert not any(_volume_target(v).rstrip("/").endswith("/suite.env") for v in service["volumes"]), name
         assert "8120" in [str(g) for g in service["group_add"]], name
+
+
+def _expanded(value: object, name: str, env: dict[str, str]) -> str | None:
+    """What compose puts in the container for ``name: value``: no value passes the variable on only when it is set."""
+    if value is None:
+        return env.get(name)
+    return re.sub(r"\$\{(\w+):-([^${}]*)\}", lambda m: env.get(m[1]) or m[2], str(value))
+
+
+@pytest.mark.parametrize("service", ["puppet", "argus-puppet"])
+@pytest.mark.parametrize(
+    ("env_value", "file_value", "read_only"),
+    [(None, None, False), (None, "1", True), ("", "1", True), ("0", "1", False), ("1", "0", True), ("1", None, True)],
+)
+def test_the_suite_file_sets_read_only_mode_unless_the_environment_does(
+    tmp_path, monkeypatch, service, env_value, file_value, read_only
+) -> None:
+    name = "ARGUS_PUPPET_READ_ONLY"
+    environment = yaml.safe_load(COMPOSE.read_text())["services"][service]["environment"]
+    passed = _expanded(environment[name], name, {} if env_value is None else {name: env_value})
+    if passed is not None:
+        monkeypatch.setenv(name, passed)
+    suite = tmp_path / "suite.env"
+    suite.write_text("" if file_value is None else f"{name}={file_value}\n")
+    suite.chmod(0o600)
+    monkeypatch.setenv("ARGUS_ENV_FILE", str(suite))
+    assert Settings.from_env().read_only is read_only
