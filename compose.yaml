@@ -26,7 +26,8 @@ x-puppet: &puppet
     # The argus.peer label again: a process cannot read its own labels, and GET /health reports it as `peer`.
     ARGUS_PEER: puppet
     ARGUS_PUPPET_MODEL_DIR: /models
-    ARGUS_PUPPET_READ_ONLY: ${ARGUS_PUPPET_READ_ONLY:-0}
+    # No value and no default: unset stays unset, so the suite file's value counts. Set here or in .env, 0 included, wins.
+    ARGUS_PUPPET_READ_ONLY:
     ARGUS_PUPPET_CORS_ORIGINS: ${ARGUS_PUPPET_CORS_ORIGINS:-}
     ARGUS_PUPPET_TRUSTED_HOSTS: ${ARGUS_PUPPET_TRUSTED_HOSTS:-}
     # The only root POST /pose/scan may read (and write sidecars) under. Empty: the route refuses. Set it to /data

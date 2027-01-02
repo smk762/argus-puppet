@@ -5,6 +5,13 @@ come from git tags via `hatch-vcs`. `puppet_version` is the version of the wire 
 
 ## [Unreleased]
 
+### Security
+
+- `ARGUS_PUPPET_READ_ONLY` in the suite settings file now works under compose. `compose.yaml` passed `0` when it was
+  unset, and that won over the file. **A host whose `/etc/argus/suite.env` already sets it to `1` becomes read-only when
+  it takes this `compose.yaml`**, and a mistyped value there stops the start. To keep such a host writable, set
+  `ARGUS_PUPPET_READ_ONLY=0` in `.env`.
+
 ### Fixed
 
 - A curator token that is not printable ASCII leaves the image unchecked, instead of ending

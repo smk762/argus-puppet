@@ -151,7 +151,8 @@ CLI (`python -m argus_cortex.settings --init` creates it with mode 600; `ARGUS_E
 disables it), `/etc/argus/suite.env` in a container. Anything set in the service's own environment wins, and a blank
 value counts as unset. Puppet's own `ARGUS_PUPPET_*` settings are
 read the same way: the environment first, then the suite file. What the image or `compose.yaml` sets, such as
-`ARGUS_PUPPET_MODEL_DIR` and `ARGUS_PUPPET_READ_ONLY` (`0` unless you set it), counts as the environment and wins.
+`ARGUS_PUPPET_MODEL_DIR`, counts as the environment and wins. `compose.yaml` passes `ARGUS_PUPPET_READ_ONLY` only when
+you set it: unset, the suite file decides; set, `0` included, your value wins.
 
 Both compose services mount the host's `/etc/argus` directory read-only and join group 8120:
 
